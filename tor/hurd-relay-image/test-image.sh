@@ -22,9 +22,9 @@
 #                                       ROOT_DISK=sd0 EXPECT_DISK=wd0 tests the fallback
 #
 # Without a config file it writes one: static IP (QEMU user-net addresses), a
-# throwaway admin key, nickname HurdRelayTest. The relay is never published:
-# QEMU user networking means it can't be reached from outside, and Tor's own
-# reachability self-test fails, so it never uploads a descriptor.
+# throwaway admin key, nickname HurdRelayTest and PublishServerDescriptor 0, so
+# the test relay never uploads a descriptor, even on a host whose port 9001 is
+# reachable from outside (QEMU user networking alone only usually prevents it).
 # Leaves the VM running for inspection; stop it with: echo quit | nc -U work/test-monitor.sock
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -83,6 +83,7 @@ ADMIN_USER=tester
 ADMIN_SSH_KEY="$(cat "$WORK/test_key.pub")"
 TOR_NICKNAME=HurdRelayTest
 TOR_CONTACT="email:test[]example.invalid"
+TOR_EXTRA_CONFIG="PublishServerDescriptor 0"
 EOF
 fi
 # The real install path: install-image.sh puts the config (and any tor data)
