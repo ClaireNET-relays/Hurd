@@ -1,0 +1,225 @@
+#!/bin/sh
+# hurd-relay-firstboot — configure a hurd-relay image from /hurd-relay.conf
+#
+# Runs from /etc/init.d/hurd-relay-firstboot early in boot (after local
+# filesystems, before networking, ssh, cron and tor). With no config file it
+# only makes sure SSH host keys exist; the image stays locked (no usable
+# accounts). With a config file it applies it, then shreds the file, because
+# it may hold the Tor family secret key.
+#
+# Re-running: drop a new /hurd-relay.conf and reboot. Settings are re-applied;
+# SSH host keys and Tor relay keys are kept.
+
+set -u
+CONF=/hurd-relay.conf
+STATE=/var/lib/hurd-relay
+LOG=/var/log/hurd-relay-firstboot.log
+
+log() { echo "hurd-relay-firstboot: $*"; echo "$(date -u '+%F %T') $*" >> "$LOG"; }
+die() { log "ERROR: $*"; log "config left in place at $CONF; nothing further applied"; exit 1; }
+
+mkdir -p "$STATE"
+
+# Fresh, per-machine SSH host keys (the image ships with none).
+if [ ! -e "$STATE/hostkeys-generated" ] || ! ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1; then
+	rm -f /etc/ssh/ssh_host_*
+	ssh-keygen -A >/dev/null 2>&1 && touch "$STATE/hostkeys-generated" && log "generated SSH host keys"
+fi
+
+# Restore an existing relay's identity from /hurd-relay-tor (keys/ and
+# optionally state), put there by install-image.sh --tor-data or by hand. Runs
+# with or without a config, before tor starts. Any keys it replaces are kept
+# in /var/lib/tor/keys.replaced-DATE.
+RESTORE=/hurd-relay-tor
+TOR_KEY_FILES="secret_id_key ed25519_master_id_secret_key ed25519_master_id_secret_key_encrypted \
+	ed25519_master_id_public_key ed25519_signing_secret_key ed25519_signing_cert \
+	secret_onion_key secret_onion_key.old secret_onion_key_ntor secret_onion_key_ntor.old"
+if [ -d "$RESTORE" ]; then
+	if [ -f "$RESTORE/keys/secret_id_key" ]; then
+		install -d -o debian-tor -g debian-tor -m 700 /var/lib/tor /var/lib/tor/keys
+		if [ -e /var/lib/tor/keys/secret_id_key ]; then
+			bak=/var/lib/tor/keys.replaced-$(date -u +%Y%m%d%H%M%S)
+			cp -a /var/lib/tor/keys "$bak" && chmod 700 "$bak" && log "previous tor keys kept in $bak"
+		fi
+		for f in $TOR_KEY_FILES; do rm -f "/var/lib/tor/keys/$f"; done
+		n=0
+		for f in $TOR_KEY_FILES; do
+			[ -f "$RESTORE/keys/$f" ] || continue
+			install -o debian-tor -g debian-tor -m 600 "$RESTORE/keys/$f" "/var/lib/tor/keys/$f" && n=$((n + 1))
+		done
+		st=
+		if [ -f "$RESTORE/state" ]; then
+			install -o debian-tor -g debian-tor -m 600 "$RESTORE/state" /var/lib/tor/state && st=", state"
+		fi
+		rm -f /var/lib/tor/fingerprint /var/lib/tor/fingerprint-ed25519   # tor rewrites them
+		find "$RESTORE" -type f -exec shred -u {} + 2>/dev/null
+		rm -rf "$RESTORE"
+		log "restored tor relay identity ($n key files$st)"
+	else
+		log "ERROR: $RESTORE has no keys/secret_id_key; nothing restored, left in place"
+	fi
+fi
+
+[ -f "$CONF" ] || exit 0
+log "applying $CONF"
+
+# ---- read config (operator-supplied shell variables) -----------------------
+HOSTNAME=hurd-relay NET=dhcp ADDRESS= GATEWAY= DNS=
+ADMIN_USER= ADMIN_SSH_KEY= ADMIN_PASSWORD_HASH=
+TOR_NICKNAME= TOR_CONTACT= TOR_ORPORT=9001
+TOR_RATE="256 KBytes" TOR_BURST="512 KBytes"
+TOR_ACCOUNTING_MAX= TOR_ACCOUNTING_START="month 1 00:00"
+TOR_MAXMEM="256 MB" TOR_FAMILY_ID= TOR_FAMILY_KEY_B64= TOR_MY_FAMILY=
+TOR_EXTRA_CONFIG=
+AUTO_UPGRADE=weekly
+# shellcheck disable=SC1090
+. "$CONF" || die "could not read $CONF"
+
+# ---- validate ---------------------------------------------------------------
+echo "$HOSTNAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{0,62}$' || die "bad HOSTNAME"
+echo "$ADMIN_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || die "ADMIN_USER missing or invalid"
+[ "$ADMIN_USER" != root ] || die "ADMIN_USER must not be root"
+echo "$ADMIN_SSH_KEY" | grep -Eq '^(ssh-|ecdsa-|sk-)' || die "ADMIN_SSH_KEY missing or not an OpenSSH public key"
+echo "$TOR_NICKNAME" | grep -Eq '^[A-Za-z0-9]{1,19}$' || die "TOR_NICKNAME must be 1-19 letters/digits"
+[ -n "$TOR_CONTACT" ] || die "TOR_CONTACT is required (the Tor Project uses it to reach operators)"
+echo "$TOR_ORPORT" | grep -Eq '^[0-9]{1,5}$' || die "bad TOR_ORPORT"
+case "$NET" in
+	dhcp) ;;
+	static)
+		echo "$ADDRESS" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' || die "NET=static needs ADDRESS=a.b.c.d/prefix"
+		echo "$GATEWAY" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || die "NET=static needs GATEWAY"
+		[ -n "$DNS" ] || die "NET=static needs DNS" ;;
+	*) die "NET must be dhcp or static" ;;
+esac
+case "$AUTO_UPGRADE" in weekly|off) ;; *) die "AUTO_UPGRADE must be weekly or off" ;; esac
+if [ -n "$TOR_FAMILY_ID" ] && [ -z "$TOR_FAMILY_KEY_B64" ]; then
+	die "TOR_FAMILY_ID set without TOR_FAMILY_KEY_B64 (tor would refuse to start)"
+fi
+
+# ---- hostname ---------------------------------------------------------------
+echo "$HOSTNAME" > /etc/hostname
+sed -i "/^127\.0\.1\.1[[:space:]]/d" /etc/hosts
+echo "127.0.1.1	$HOSTNAME" >> /etc/hosts
+hostname "$HOSTNAME"
+log "hostname $HOSTNAME"
+
+# ---- network ----------------------------------------------------------------
+{
+	echo "# written by hurd-relay-firstboot"
+	echo "source /etc/network/interfaces.d/*"
+	echo "auto lo"
+	echo "iface lo inet loopback"
+	echo
+	echo "auto /dev/eth0"
+	if [ "$NET" = static ]; then
+		ip=${ADDRESS%/*} prefix=${ADDRESS#*/}
+		m=$(( 0xffffffff ^ ((1 << (32 - prefix)) - 1) ))
+		mask="$(( (m >> 24) & 255 )).$(( (m >> 16) & 255 )).$(( (m >> 8) & 255 )).$(( m & 255 ))"
+		echo "iface /dev/eth0 inet static"
+		echo "    address $ip"
+		echo "    netmask $mask"
+		echo "    gateway $GATEWAY"
+	else
+		echo "iface /dev/eth0 inet dhcp"
+	fi
+} > /etc/network/interfaces
+if [ "$NET" = static ]; then
+	: > /etc/resolv.conf
+	for d in $DNS; do echo "nameserver $d" >> /etc/resolv.conf; done
+fi
+log "network $NET ${ADDRESS:-}"
+
+# ---- admin user -------------------------------------------------------------
+if ! id "$ADMIN_USER" >/dev/null 2>&1; then
+	# useradd, not adduser: the image only has perl-base. Password '*' = no
+	# password login, but (unlike '!') not a locked account, so SSH keys work.
+	useradd -m -U -s /bin/bash -p '*' "$ADMIN_USER" || die "useradd failed"
+fi
+usermod -a -G sudo,debian-tor "$ADMIN_USER" || die "usermod (groups) failed"
+home=$(getent passwd "$ADMIN_USER" | cut -d: -f6)
+install -d -m 700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$home/.ssh"
+printf '%s\n' "$ADMIN_SSH_KEY" > "$home/.ssh/authorized_keys"
+chown "$ADMIN_USER:$ADMIN_USER" "$home/.ssh/authorized_keys"
+chmod 600 "$home/.ssh/authorized_keys"
+if [ -n "$ADMIN_PASSWORD_HASH" ]; then
+	usermod -p "$ADMIN_PASSWORD_HASH" "$ADMIN_USER"
+	rm -f /etc/sudoers.d/90-hurd-relay
+	log "admin $ADMIN_USER: key SSH login, password for sudo and console"
+else
+	echo "$ADMIN_USER ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-hurd-relay
+	chmod 440 /etc/sudoers.d/90-hurd-relay
+	log "admin $ADMIN_USER: key SSH login, passwordless sudo, no console login"
+fi
+
+# ---- tor --------------------------------------------------------------------
+{
+	echo "# /etc/tor/torrc — written by hurd-relay-firstboot from $CONF"
+	echo "# Edit /hurd-relay.conf and reboot to regenerate, or edit here directly."
+	echo "Nickname        $TOR_NICKNAME"
+	echo "ContactInfo     $TOR_CONTACT"
+	echo
+	echo "ORPort $TOR_ORPORT IPv4Only"
+	echo "ExitRelay       0"
+	echo "ExitPolicy      reject *:*"
+	echo "SocksPort       0"
+	echo "# Loopback control port (cookie auth) for hurd-relay-watchdog's stats;"
+	echo "# the ControlSocket in Debian's tor defaults doesn't work on Hurd."
+	echo "ControlPort     127.0.0.1:9051"
+	echo
+	echo "Log notice file /var/log/tor/notices.log"
+	echo
+	echo "RelayBandwidthRate  $TOR_RATE"
+	echo "RelayBandwidthBurst $TOR_BURST"
+	if [ -n "$TOR_ACCOUNTING_MAX" ]; then
+		echo "AccountingStart $TOR_ACCOUNTING_START"
+		echo "AccountingMax   $TOR_ACCOUNTING_MAX"
+		echo "AccountingRule  out"
+	fi
+	echo
+	echo "MaxMemInQueues  $TOR_MAXMEM"
+	echo "DirCache        0"
+	[ -n "$TOR_FAMILY_ID" ] && echo "FamilyId        $TOR_FAMILY_ID"
+	[ -n "$TOR_MY_FAMILY" ] && echo "MyFamily        $TOR_MY_FAMILY"
+	if [ -n "$TOR_EXTRA_CONFIG" ]; then echo; echo "$TOR_EXTRA_CONFIG"; fi
+} > /etc/tor/torrc
+chmod 644 /etc/tor/torrc
+
+install -d -o debian-tor -g debian-tor -m 700 /var/lib/tor /var/lib/tor/keys
+rm -f /var/lib/tor/keys/*.secret_family_key
+if [ -n "$TOR_FAMILY_KEY_B64" ]; then
+	umask 077
+	printf '%s' "$TOR_FAMILY_KEY_B64" | base64 -d > /var/lib/tor/keys/family.secret_family_key \
+		|| die "TOR_FAMILY_KEY_B64 is not valid base64"
+	chown debian-tor:debian-tor /var/lib/tor/keys/family.secret_family_key
+	chmod 600 /var/lib/tor/keys/family.secret_family_key
+	umask 022
+fi
+tor --verify-config --defaults-torrc /usr/share/tor/tor-service-defaults-torrc \
+	-f /etc/tor/torrc >/dev/null 2>&1 || die "tor --verify-config rejected the generated torrc"
+update-rc.d tor enable >/dev/null 2>&1
+log "tor relay $TOR_NICKNAME on ORPort $TOR_ORPORT, family ${TOR_FAMILY_ID:-none}"
+
+# ---- automatic upgrades -----------------------------------------------------
+if [ "$AUTO_UPGRADE" = weekly ]; then
+	# random day and time, so relays using this image don't all upgrade
+	# (and maybe reboot) at once
+	r=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+	min=$(( r % 60 )) hour=$(( (r / 60) % 24 )) dow=$(( (r / 1440) % 7 ))
+	{
+		echo "# hurd-relay weekly upgrade; set AUTO_UPGRADE=off in /hurd-relay.conf to disable"
+		echo "SHELL=/bin/sh"
+		echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+		echo "$min $hour * * $dow root /usr/local/sbin/hurd-relay-upgrade"
+	} > /etc/cron.d/hurd-relay-upgrade
+	chmod 644 /etc/cron.d/hurd-relay-upgrade
+	log "automatic upgrades weekly: day $dow at $(printf '%02d:%02d' $hour $min) UTC"
+else
+	rm -f /etc/cron.d/hurd-relay-upgrade
+	log "automatic upgrades off"
+fi
+
+# ---- done -------------------------------------------------------------------
+shred -u "$CONF" 2>/dev/null || rm -f "$CONF"
+date -u '+%F %T' > "$STATE/configured"
+log "done; $CONF removed"
+exit 0

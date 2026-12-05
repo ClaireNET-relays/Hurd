@@ -1,0 +1,16 @@
+# hurd-relay's own logs. Tor (/etc/logrotate.d/tor: daily, keep 5) and syslog
+# (/etc/logrotate.d/inetutils-syslogd) are rotated by Debian's own rules;
+# logrotate runs daily from /etc/cron.daily.
+/var/log/hurd-relay-firstboot.log
+/var/log/hurd-relay-upgrade.log
+/var/log/hurd-relay-watchdog.log
+/var/log/hurd-relay-stats.log
+{
+	monthly
+	rotate 6
+	compress
+	delaycompress
+	missingok
+	notifempty
+	create 0640 root adm
+}

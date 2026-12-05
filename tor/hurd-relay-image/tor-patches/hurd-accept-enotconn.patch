@@ -1,0 +1,27 @@
+Description: treat ENOTCONN from accept() as a hung-up client
+ GNU/Hurd's TCP/IP server (pfinet) fails accept() with ENOTCONN, where Linux
+ and the BSDs return ECONNABORTED, when a pending connection was reset by the
+ client before it was accepted. Tor only treats ECONNABORTED as harmless, so
+ on Hurd every such reset made it log "accept() failed: Transport endpoint is
+ not connected. Closing listener." and close the ORPort until listeners were
+ next retried (30-40 s). Each failed accept() still removes the dead
+ connection from the queue (tested: 20 resets, 20 ENOTCONN, then a normal
+ accept), so retrying cannot spin.
+Author: hurd-relay
+Forwarded: not yet
+Last-Update: 2026-11-29
+
+--- a/src/lib/net/socket.h
++++ b/src/lib/net/socket.h
+@@ -103,8 +103,10 @@
+ #define ERRNO_IS_EINTR(e)            ((e) == EINTR || 0)
+ #define ERRNO_IS_EINPROGRESS(e)      ((e) == EINPROGRESS || 0)
+ #define ERRNO_IS_CONN_EINPROGRESS(e) ((e) == EINPROGRESS || 0)
++/* GNU/Hurd's pfinet fails accept() with ENOTCONN, not ECONNABORTED, for a
++ * connection reset before it was accepted. */
+ #define ERRNO_IS_ACCEPT_EAGAIN(e) \
+-  (ERRNO_IS_EAGAIN(e) || (e) == ECONNABORTED)
++  (ERRNO_IS_EAGAIN(e) || (e) == ECONNABORTED || (e) == ENOTCONN)
+ #define ERRNO_IS_RESOURCE_LIMIT(e) \
+   ((e) == EMFILE || (e) == ENFILE || (e) == ENOBUFS || (e) == ENOMEM)
+ #define ERRNO_IS_EADDRINUSE(e)       (((e) == EADDRINUSE) || 0)

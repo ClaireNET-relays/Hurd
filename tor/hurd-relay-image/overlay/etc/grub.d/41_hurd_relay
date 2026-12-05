@@ -1,0 +1,24 @@
+#!/bin/sh
+# hurd-relay: console menu to set the root disk name by hand (see 01_hurd_relay).
+# Use it after moving the disk from SATA/IDE to virtio-scsi or virtio-blk; a
+# move back to SATA/IDE is detected automatically.
+set -e
+cat <<'EOF2'
+submenu 'hurd-relay: set the root disk (wd0, sd0 or ld0)' {
+  menuentry 'Root disk is sd0 (virtio-scsi): save and boot' {
+    set hurd_disk=sd0
+    save_env hurd_disk
+    configfile ${prefix}/grub.cfg
+  }
+  menuentry 'Root disk is ld0 (virtio-blk): save and boot' {
+    set hurd_disk=ld0
+    save_env hurd_disk
+    configfile ${prefix}/grub.cfg
+  }
+  menuentry 'Root disk is wd0 (SATA/IDE): save and boot' {
+    set hurd_disk=wd0
+    save_env hurd_disk
+    configfile ${prefix}/grub.cfg
+  }
+}
+EOF2

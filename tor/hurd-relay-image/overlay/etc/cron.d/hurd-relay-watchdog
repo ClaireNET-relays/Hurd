@@ -1,0 +1,5 @@
+# hurd-relay: restart tor/sshd if they've died, reboot if the network stack
+# was lost (pfinet restarted); free disk if nearly full.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/5 * * * * root  /usr/local/sbin/hurd-relay-watchdog

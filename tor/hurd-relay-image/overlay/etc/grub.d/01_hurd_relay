@@ -1,0 +1,29 @@
+#!/bin/sh
+# hurd-relay: choose the root disk's name for the Hurd at boot.
+# The Hurd's rumpdisk names a SATA/IDE disk wd0, a virtio-scsi disk sd0 and a
+# virtio-blk disk ld0. /etc/grub.d/10_hurd (patched by hurd-relay) writes
+# root=part:2:device:${hurd_disk}, and this sets hurd_disk. Its value comes
+# from grubenv: install-image.sh sets it, and every boot records the disk it
+# actually booted from (/etc/init.d/hurd-relay-rootdisk). If grubenv says sd0
+# or ld0 but the machine has no such virtio controller (the disk was moved to
+# SATA/IDE), use wd0. The "hurd-relay: root disk" submenu (41_hurd_relay) sets
+# it by hand.
+set -e
+cat <<'EOF2'
+### hurd-relay: root disk name (wd0 = SATA/IDE, sd0 = virtio-scsi, ld0 = virtio-blk) ###
+if [ -z "${hurd_disk}" ]; then set hurd_disk=wd0; fi
+if [ "${hurd_disk}" = sd0 -o "${hurd_disk}" = ld0 ]; then
+  insmod setpci
+  unset hurd_vdev
+  if [ "${hurd_disk}" = sd0 ]; then
+    setpci -d 1af4:1048 -v hurd_vdev VENDOR_ID
+    if [ -z "${hurd_vdev}" ]; then setpci -d 1af4:1004 -v hurd_vdev VENDOR_ID; fi
+  else
+    setpci -d 1af4:1042 -v hurd_vdev VENDOR_ID
+    if [ -z "${hurd_vdev}" ]; then setpci -d 1af4:1001 -v hurd_vdev VENDOR_ID; fi
+  fi
+  if [ -z "${hurd_vdev}" ]; then set hurd_disk=wd0; fi
+fi
+export hurd_disk
+### end hurd-relay ###
+EOF2

@@ -1,0 +1,16 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          hurd-relay-firstboot
+# Required-Start:    $local_fs
+# Required-Stop:
+# X-Start-Before:    networking ssh cron tor
+# Default-Start:     S
+# Default-Stop:
+# Short-Description: Apply /hurd-relay.conf (hostname, network, admin, tor)
+### END INIT INFO
+
+case "$1" in
+	start) /usr/local/sbin/hurd-relay-firstboot ;;
+	stop|restart|force-reload|status) exit 0 ;;
+	*) echo "Usage: $0 start" >&2; exit 3 ;;
+esac

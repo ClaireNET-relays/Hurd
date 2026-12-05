@@ -1,0 +1,143 @@
+#!/bin/sh
+# hurd-relay-watchdog — keep the relay's services up (cron, every 5 minutes).
+# Starts tor and sshd if they aren't running (e.g. after a failed upgrade or
+# a crash), and frees the apt cache if the root filesystem is nearly full.
+#
+# It also reboots if the network stack has been lost. If pfinet (the TCP/IP
+# server) dies, the Hurd restarts it on the next socket call, but without the
+# address ifup gave it at boot; tor is killed by SIGLOST, and sshd keeps
+# running with a dead listener. Nothing short of a reboot brings the relay
+# back, so reboot when pfinet has no IPv4 address. Not in the first 10
+# minutes after boot, and at most once an hour, so a network that never
+# comes up can't cause a reboot loop.
+#
+# It used to reboot when sshd stopped answering on 127.0.0.1:22 too, but on
+# a busy relay that check failed every 1-2 hours while sshd was serving
+# outside connections, and one of those reboots hung in netdde. It now only
+# logs such failures, with timings for 127.0.0.1:22, <address>:22 and
+# 127.0.0.1:9001, to find out what is actually slow.
+#
+# The exception is ENOBUFS. On Claire-is (2026-11-30) pfinet began failing
+# connects, loopback included, with "No buffer space available" 5 h after
+# boot, failed every check for 8 h, then hung the whole system. So it
+# reboots (same 10-minute and once-an-hour limits) when the loopback probe
+# fails with ENOBUFS on 3 checks in a row (15 minutes).
+#
+# Likewise when pfinet stops answering on loopback at all: if 127.0.0.1:22
+# (sshd) and 127.0.0.1:9001 (tor) both fail, for any reason, on 3 checks in
+# a row, two different servers can't be reached through pfinet, so pfinet
+# itself is stuck (2026-12-01: a hang that ENOBUFS alone didn't catch).
+# A hang of the whole system stops cron too, so only an external reset
+# (console, or a host watchdog) helps there.
+#
+# Logs only when it acts or a check fails: /var/log/hurd-relay-watchdog.log
+# Every run also appends one line of memory figures to
+# /var/log/hurd-relay-stats.log, to show what grows before a failure.
+set -u
+export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LOG=/var/log/hurd-relay-watchdog.log
+log() { echo "$(date -u '+%F %T') $*" >> "$LOG"; }
+
+# not configured yet, or an upgrade is running: leave things alone
+[ -e /var/lib/hurd-relay/configured ] || exit 0
+[ -d /run/hurd-relay-upgrade.lock ] && exit 0
+# one run at a time (/run is a tmpfs, so a reboot clears a held lock)
+mkdir /run/hurd-relay-watchdog.lock 2>/dev/null || exit 0
+trap 'rmdir /run/hurd-relay-watchdog.lock' EXIT
+
+# ---- memory figures, one line per run -------------------------------------
+STATS=/var/log/hurd-relay-stats.log
+rss() {	# rss NAME: resident size of the first process named NAME, as ps shows it
+	ps -e -o rss=,args= 2>/dev/null | awk -v n="$1" '{c=$2; sub(".*/","",c)} c==n {print $1; exit}'
+}
+{
+	vm=$(vmstat 2>/dev/null)
+	printf '%s up=%ss load=%s free=%s swapfree=%s' "$(date -u '+%F %T')" \
+		"$(awk '{print int($1)}' /proc/uptime 2>/dev/null)" "$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)" \
+		"$(echo "$vm" | awk '/^free:/ {print $2}')" "$(echo "$vm" | awk '/^swap free:/ {print $3}')"
+	for n in pfinet netdde rumpdisk ext2fs tor; do printf ' %s=%s' "$n" "$(rss $n)"; done
+	printf ' sshd=%s' "$(pgrep -c sshd 2>/dev/null)"
+	# tor's OR connections (open TCP sockets; each pins a pfinet route cache
+	# entry, of which pfinet allows 4096). Needs "ControlPort 127.0.0.1:9051":
+	# tor's ControlSocket is unusable on Hurd (SO_REUSEADDR on the accepted
+	# AF_UNIX socket fails, and tor drops the connection).
+	printf ' orconns=%s\n' "$(perl -MIO::Socket::INET -e '
+		alarm 10;
+		open my $f, "<", "/run/tor/control.authcookie" or exit; binmode $f;
+		read($f, my $c, 32) == 32 or exit;
+		my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => 9051, Timeout => 5) or exit;
+		print $s "AUTHENTICATE ", unpack("H*", $c), "\r\nGETINFO orconn-status\r\nQUIT\r\n";
+		my $n = 0; while (<$s>) { $n++ if /\sCONNECTED\r?$/ } print $n' 2>/dev/null)"
+} >> "$STATS"
+
+# ---- network stack lost? -----------------------------------------------------
+probe() {	# probe HOST PORT: "HOST:PORT ok 0s" or "HOST:PORT failed (why) 10s"
+	t0=$(date +%s)
+	r=$(perl -MIO::Socket::INET -e '
+		my $s = IO::Socket::INET->new(PeerAddr => $ARGV[0], PeerPort => $ARGV[1], Timeout => 10);
+		my $e = $@; $e =~ s/^IO::Socket::INET: //; $e =~ s/\s+$//;
+		print $s ? "ok" : "failed ($e)"' "$1" "$2" 2>&1 | head -c 200)
+	echo "$1:$2 $r $(( $(date +%s) - t0 ))s"
+}
+net_lost() {	# prints why, or nothing if the network looks fine
+	fsysopts /servers/socket/2 2>/dev/null | grep -q -- '--address=[0-9]' \
+		|| echo "pfinet has no IPv4 address ($(fsysopts /servers/socket/2 2>&1 | head -c 200))"
+}
+up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null)
+STAMP=/var/lib/hurd-relay/watchdog-reboot
+ENOBUFS_COUNT=/run/hurd-relay-enobufs	# consecutive ENOBUFS checks; a reboot clears it
+DEAD_COUNT=/run/hurd-relay-loopback-dead	# consecutive checks with :22 and :9001 both failing
+why=$(net_lost)
+# loopback check: diagnostics only, and a reboot only on lasting ENOBUFS
+if [ -z "$why" ] && pgrep -x sshd >/dev/null; then
+	p=$(probe 127.0.0.1 22)
+	case "$p" in
+	*" ok "*) rm -f "$ENOBUFS_COUNT" "$DEAD_COUNT" ;;
+	*)
+		addr=$(fsysopts /servers/socket/2 2>/dev/null | sed -n 's/.*--address=\([0-9.]*\).*/\1/p')
+		p9001=$(probe 127.0.0.1 9001)
+		log "check failed: $p; $(probe "${addr:-0.0.0.0}" 22); $p9001; load $(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)"
+		case "$p" in
+		*"No buffer space"*)
+			n=$(( $(cat "$ENOBUFS_COUNT" 2>/dev/null || echo 0) + 1 ))
+			echo "$n" > "$ENOBUFS_COUNT"
+			[ "$n" -ge 3 ] && why="pfinet out of buffers (ENOBUFS on 127.0.0.1:22, $n checks in a row)" ;;
+		*) rm -f "$ENOBUFS_COUNT" ;;
+		esac
+		# both loopback listeners failing (tor must be running for :9001 to count)
+		case "$p9001" in
+		*" ok "*) rm -f "$DEAD_COUNT" ;;
+		*)
+			if pgrep -x tor >/dev/null; then
+				d=$(( $(cat "$DEAD_COUNT" 2>/dev/null || echo 0) + 1 ))
+				echo "$d" > "$DEAD_COUNT"
+				[ "$d" -ge 3 ] && [ -z "$why" ] && why="pfinet not answering on loopback (127.0.0.1:22 and :9001 failed, $d checks in a row)"
+			fi ;;
+		esac ;;
+	esac
+fi
+if [ -n "$why" ] && [ "${up:-0}" -ge 600 ]; then
+	last=$(cat "$STAMP" 2>/dev/null || echo 0)
+	if [ $(( $(date +%s) - ${last:-0} )) -ge 3600 ]; then
+		log "network lost: $why; rebooting"
+		date +%s > "$STAMP"; sync
+		reboot; exit 0
+	fi
+	log "network lost: $why; rebooted less than an hour ago, so not rebooting again"
+fi
+
+if ! pgrep -x tor >/dev/null; then
+	log "tor not running; starting it"
+	/etc/init.d/tor start >/dev/null 2>&1 || log "ERROR: tor failed to start (see /var/log/tor/notices.log)"
+fi
+if ! pgrep -x sshd >/dev/null; then
+	log "sshd not running; starting it"
+	/etc/init.d/ssh start >/dev/null 2>&1 || log "ERROR: sshd failed to start"
+fi
+
+used=$(df -P / | awk 'NR==2 {sub("%","",$5); print $5}')
+if [ "${used:-0}" -ge 90 ]; then
+	log "root filesystem ${used}% full; cleaning apt cache"
+	apt-get clean
+fi
+exit 0
