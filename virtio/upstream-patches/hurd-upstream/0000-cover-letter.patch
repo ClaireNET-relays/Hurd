@@ -1,0 +1,52 @@
+From: Ali Raheem <ClaireNET@shoryuken.me>
+To: bug-hurd@gnu.org
+Subject: [PATCH 0/3] rumpdisk: virtio-scsi and virtio-blk disks
+
+Hello,
+
+Many KVM hosts, VPS providers in particular, only offer virtio disks,
+so Debian GNU/Hurd cannot boot on them today.  This series lets
+rumpdisk drive virtio-scsi (sdN) and virtio-blk (ldN) disks, including
+modern-only virtio 1.0 devices (1af4:1048, 1af4:1042) behind a PCIe
+root port, as on QEMU's q35 machine.
+
+  1/3 rumpdisk: Add support for virtio-scsi disks
+  2/3 rumpdisk: Add support for virtio-blk disks
+  3/3 MAKEDEV: Serve sd and ld disks through /dev/disk
+
+The series needs rumpkernel changes, which I am sending to the Debian
+rumpkernel packaging separately (salsa hurd-team/rumpkernel):
+  - build the virtio PCI bus, vioscsi and ld_virtio components (their
+    rump Makefiles did not build since the virtio_pci split);
+  - attach PCI-PCI bridges, so that devices behind PCIe root ports are
+    probed at all;
+  - stop libata duplicating libscsipi's ATAPI code, so both can be
+    linked statically;
+  - initialize driver modules before config_finalize(), as configure()
+    does, so that rump_init() waits for scsibus to discover sd0 instead
+    of returning before the root disk exists.
+With the last one, rumpdisk itself needs no wait for late disks.  1/3
+and 2/3 link the virtio drivers before the virtio PCI transport, so
+that their modules are ready when virtio_pci attaches the devices.
+
+Tested on hurd-amd64 under QEMU/KVM q35 (UP gnumach):
+  - virtio-scsi behind a root port, root on sd0s2, swap on sd0s1:
+    login in 28 s, sd0 attached before ext2fs opens it, dd 243 MB/s
+  - virtio-blk behind a root port, root on ld0s2 and
+    swap on ld0s1: login in 26 s
+  - AHCI on bus 0 with a CD drive (cd0 at atapibus0), root
+    on wd0s2: login in 27 s
+and a Tor relay has been running on a virtio-scsi KVM VPS with an
+earlier version of these patches.
+
+rumpusbdisk also names USB disks sdN internally.  USB disks keep their
+/dev/udN nodes, which MAKEDEV already maps to @/dev/usbdisk:sdN, so
+nothing changes for them; /dev/sdN now means the rumpdisk (SCSI,
+virtio-scsi) disk, as /dev/wdN does.  With both present there are two
+different "sd0"s, one per rump server.
+
+Existing /dev/sdN nodes need recreating with MAKEDEV after 3/3; the
+Debian packaging change does that in hurd.postinst.
+
+Thanks,
+Ali

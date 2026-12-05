@@ -1,0 +1,27 @@
+From 38c3b5e1550b2c65dcb071f4644a005d671dc533 Mon Sep 17 00:00:00 2001
+From: rumpkernel virtio <noreply@localhost>
+Date: Sun, 29 Nov 2026 12:01:14 +0000
+Subject: [PATCH] Local version 0~20250111-10.1~virtio1
+
+---
+ debian/changelog | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/debian/changelog b/debian/changelog
+index 5c37758f1..ea3c08b63 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,10 @@
++rumpkernel (0~20250111-10.1~virtio1) UNRELEASED; urgency=medium
++
++  * Local build: enable the virtio PCI bus, virtio-scsi and virtio-blk rump
++    drivers (debian/patches/virtio-rump.diff).
++
++ -- Local build <noreply@localhost>  Sun, 29 Nov 2026 12:01:29 +0000
++
+ rumpkernel (0~20250111-10) unreleased; urgency=medium
+ 
+   [ Mike Kelly ]
+-- 
+2.43.0
+

@@ -1,0 +1,287 @@
+From 68959a4233e9f9ee4d79baa67a67cfa51d6701a3 Mon Sep 17 00:00:00 2001
+From: rumpkernel virtio <noreply@localhost>
+Date: Sun, 29 Nov 2026 12:01:14 +0000
+Subject: [PATCH] Enable virtio PCI bus, virtio-scsi and virtio-blk rump
+ drivers
+
+Add debian/patches/virtio-rump.diff and ship librumpdev_pci_virtio in
+librumpdev-pci-dev/librumpdev-pci0, and librumpdev_virtio_vioscsi and
+librumpdev_virtio_ld in librumpdev-disk-dev/librumpdev-disk0.
+---
+ debian/librumpdev-disk-dev.install   |   6 +
+ debian/librumpdev-disk0-udeb.install |   1 +
+ debian/librumpdev-disk0.install      |   2 +
+ debian/librumpdev-pci-dev.install    |   3 +
+ debian/librumpdev-pci0-udeb.install  |   1 +
+ debian/librumpdev-pci0.install       |   1 +
+ debian/patches/series                |   1 +
+ debian/patches/virtio-rump.diff      | 190 +++++++++++++++++++++++++++
+ 8 files changed, 205 insertions(+)
+ create mode 100644 debian/patches/virtio-rump.diff
+
+diff --git a/debian/librumpdev-disk-dev.install b/debian/librumpdev-disk-dev.install
+index f582784ed..376040553 100644
+--- a/debian/librumpdev-disk-dev.install
++++ b/debian/librumpdev-disk-dev.install
+@@ -25,3 +25,9 @@ usr/lib/librumpdev_nvme.so
+ usr/lib/librumpdev_ld_nvme.a
+ usr/lib/librumpdev_ld_nvme_pic.a
+ usr/lib/librumpdev_ld_nvme.so
++usr/lib/librumpdev_virtio_vioscsi.a
++usr/lib/librumpdev_virtio_vioscsi_pic.a
++usr/lib/librumpdev_virtio_vioscsi.so
++usr/lib/librumpdev_virtio_ld.a
++usr/lib/librumpdev_virtio_ld_pic.a
++usr/lib/librumpdev_virtio_ld.so
+diff --git a/debian/librumpdev-disk0-udeb.install b/debian/librumpdev-disk0-udeb.install
+index 85f6df971..0093eb2e6 100644
+--- a/debian/librumpdev-disk0-udeb.install
++++ b/debian/librumpdev-disk0-udeb.install
+@@ -4,3 +4,4 @@ usr/lib/librumpdev_ata.so.*
+ usr/lib/librumpdev_ahcisata.so.*
+ usr/lib/librumpdev_piixide.so.*
+ usr/lib/librumpdev_scsipi.so.*
++usr/lib/librumpdev_virtio_vioscsi.so.*
+diff --git a/debian/librumpdev-disk0.install b/debian/librumpdev-disk0.install
+index 80747da0c..1c711b602 100644
+--- a/debian/librumpdev-disk0.install
++++ b/debian/librumpdev-disk0.install
+@@ -7,3 +7,5 @@ usr/lib/librumpdev_scsipi.so.*
+ usr/lib/librumpdev_ld.so.*
+ usr/lib/librumpdev_nvme.so.*
+ usr/lib/librumpdev_ld_nvme.so.*
++usr/lib/librumpdev_virtio_vioscsi.so.*
++usr/lib/librumpdev_virtio_ld.so.*
+diff --git a/debian/librumpdev-pci-dev.install b/debian/librumpdev-pci-dev.install
+index 7c162e341..cebb14e48 100644
+--- a/debian/librumpdev-pci-dev.install
++++ b/debian/librumpdev-pci-dev.install
+@@ -1,3 +1,6 @@
+ usr/lib/librumpdev_pci.a
+ usr/lib/librumpdev_pci_pic.a
+ usr/lib/librumpdev_pci.so
++usr/lib/librumpdev_pci_virtio.a
++usr/lib/librumpdev_pci_virtio_pic.a
++usr/lib/librumpdev_pci_virtio.so
+diff --git a/debian/librumpdev-pci0-udeb.install b/debian/librumpdev-pci0-udeb.install
+index d9bd3c5ae..a55358426 100644
+--- a/debian/librumpdev-pci0-udeb.install
++++ b/debian/librumpdev-pci0-udeb.install
+@@ -1 +1,2 @@
+ usr/lib/librumpdev_pci.so.*
++usr/lib/librumpdev_pci_virtio.so.*
+diff --git a/debian/librumpdev-pci0.install b/debian/librumpdev-pci0.install
+index d9bd3c5ae..a55358426 100644
+--- a/debian/librumpdev-pci0.install
++++ b/debian/librumpdev-pci0.install
+@@ -1 +1,2 @@
+ usr/lib/librumpdev_pci.so.*
++usr/lib/librumpdev_pci_virtio.so.*
+diff --git a/debian/patches/series b/debian/patches/series
+index b2a7164e4..3f4dc1a10 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -32,3 +32,4 @@ hci_shared_intr
+ nonstring
+ dma_bounce_buffers.diff
+ nvme-ld.diff
++virtio-rump.diff
+diff --git a/debian/patches/virtio-rump.diff b/debian/patches/virtio-rump.diff
+new file mode 100644
+index 000000000..fa8735779
+--- /dev/null
++++ b/debian/patches/virtio-rump.diff
+@@ -0,0 +1,190 @@
++Description: Enable the virtio PCI bus, virtio-scsi and virtio-blk in rump
++ Upstream's rump Makefiles for virtio were never updated after virtio.c was
++ split into the virtio core and the virtio_pci attachment, so
++ librumpdev_pci_virtio only built virtio.c and left virtio_pci_ca (the PCI
++ attachment, needed for every device, including modern-only 1af4:104x ones)
++ undefined.  This patch:
++  - builds virtio_pci.c in libpci_virtio and names its ioconf virtio_pci, so
++    virtio_pci's module command attaches it.  virtio.c is built through
++    virtio_rump.c with _MODULE undefined, because in rump _MODULE is always
++    set and virtio.c would otherwise include an ioconf that doesn't exist;
++  - drops RUMP_COMPONENT=ioconf from libpci_virtio and libvirtio_vioscsi:
++    the drivers attach their ioconf from their module commands, and the
++    component version defined each cfdriver twice (vioscsi_cd: "multiple
++    definition" when linking the .so);
++  - stops libvirtio_ld building its own copy of ld.c, which clashes with
++    librumpdev_ld (nvme-ld.diff) in a static link.  The ld module attaches
++    ld's devsw, so ld_at_virtio.c only creates /dev/ld* nodes now (it also
++    no longer compiled: bmaj/cmaj were used out of scope);
++  - defines PRIxBUSADDR, PRIxBUSSIZE and PRIuBUSSIZE in rump's sys/bus.h,
++    which virtio.c and virtio_pci.c use;
++  - enables pci_virtio, virtio_ld and virtio_vioscsi (vioif and viornd stay
++    disabled).
++ With NO_PCI_MSI_MSIX, pci_stub.c makes virtio_pci fall back to INTx.
++Forwarded: no
++Last-Update: 2026-11-29
++---
++diff --git a/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp b/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp
++index eb86f4403..78a944be7 100644
++--- a/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp
+++++ b/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp
++@@ -12,9 +12,9 @@ RUMPPCIDEVS=	pci pci_if_iwn pci_if_pcn pci_if_wm
++ RUMPPCIDEVS+=	pci_ahcisata
++ RUMPPCIDEVS+=	pci_piixide
++ RUMPPCIDEVS+=	pci_usbhc
++-#Fix virtio later
++-#RUMPPCIDEVS+=	pci_virtio virtio_if_vioif virtio_ld virtio_viornd
++-#RUMPPCIDEVS+=	virtio_vioscsi
+++# virtio-net and virtio-rng are not wired up yet.
+++RUMPPCIDEVS+=	pci_virtio virtio_ld virtio_vioscsi
+++#RUMPPCIDEVS+=	virtio_if_vioif virtio_viornd
++ RUMPPCIDEVS+=	audio_ac97 pci_auich pci_eap pci_hdaudio hdaudio_hdafg
++ # Not really a PCI device, but ....
++ RUMPPCIDEVS+=	miiphy
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/Makefile b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/Makefile
++index dc8c8d435..cebf65c63 100644
++--- a/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/Makefile
++@@ -9,9 +9,11 @@ LIB=	rumpdev_pci_virtio
++ COMMENT=VirtIO bus support
++ 
++ IOCONF=	PCI_VIRTIO.ioconf
++-RUMP_COMPONENT=ioconf
++-
++-SRCS+=	virtio.c
+++# virtio.c and virtio_pci.c are modules: virtio_pci's modcmd attaches
+++# the ioconf, so no RUMP_COMPONENT=ioconf here (it would define the
+++# cfdriver twice).  virtio.c is built through a wrapper that drops its
+++# own ioconf hook, since the virtio module has no ioconf of its own.
+++SRCS+=	virtio_rump.c virtio_pci.c
++ 
++ CPPFLAGS+= -I${RUMPTOP}/librump/rumpkern
++    
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/PCI_VIRTIO.ioconf b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/PCI_VIRTIO.ioconf
++index 076179033..114343877 100644
++--- a/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/PCI_VIRTIO.ioconf
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/PCI_VIRTIO.ioconf
++@@ -1,7 +1,7 @@
++ #	$NetBSD: PCI_VIRTIO.ioconf,v 1.2 2017/05/10 06:22:15 sevan Exp $
++ #
++ 
++-ioconf virtio
+++ioconf virtio_pci
++ 
++ include "conf/files"
++ include "dev/pci/files.pci"
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/virtio_rump.c b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/virtio_rump.c
++new file mode 100644
++index 000000000..810f063b4
++--- /dev/null
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci_virtio/virtio_rump.c
++@@ -0,0 +1,11 @@
+++/*
+++ * Build virtio.c for rump.  Rump kernels define _MODULE for every
+++ * component, and virtio.c then #includes an ioconf.c named "virtio"
+++ * that does not exist: in the kernel module build (sys/modules/virtio)
+++ * the virtio module carries no ioconf at all, and the virtio PCI
+++ * attachment lives in the separate virtio_pci module.  Drop _MODULE
+++ * here so that virtio.c registers an empty "virtio" module, which
+++ * virtio_pci, vioscsi and ld_virtio name as a dependency.
+++ */
+++#undef _MODULE
+++#include "../../../../dev/pci/virtio.c"
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/Makefile b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/Makefile
++index 78cf7f0fc..f16f7411c 100644
++--- a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/Makefile
++@@ -14,13 +14,8 @@ IOCONF=	VIRTIO_LD.ioconf
++ SRCS=	ld_at_virtio.c
++ SRCS+=	ld_virtio.c
++ 
++-# XXX: ld.c does not really belong here, but placing it in libdisk
++-# requires revamping config to be more modular in how CFDRIVER() is
++-# used.  moving ld up in the component tree later to libdisk won't
++-# create problems, so just put it here for now.  the excessive
++-# dependencies of virtio_ld should prevent anyone from want to
++-# provide ld via this component ...
++-SRCS+=	ld.c
+++# ld.c itself comes from librumpdev_ld (libpci_ld), which must be
+++# linked as well; building it here too would define ld twice.
++    
++ .include "${RUMPTOP}/Makefile.rump"
++ .include <bsd.lib.mk>
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/ld_at_virtio.c b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/ld_at_virtio.c
++index d6a3b0c02..2551a2f9b 100644
++--- a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/ld_at_virtio.c
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_ld/ld_at_virtio.c
++@@ -38,24 +38,13 @@ __KERNEL_RCSID(0, "$NetBSD: ld_at_virtio.c,v 1.5 2022/03/31 19:30:18 pgoyette Ex
++ #include <rump-sys/kern.h>
++ #include <rump-sys/vfs.h>
++ 
++-#include "ioconf.c"
++-
++-RUMP_COMPONENT(RUMP_COMPONENT_DEV)
++-{
++-	extern const struct bdevsw ld_bdevsw;
++-	extern const struct cdevsw ld_cdevsw;
++-	devmajor_t bmaj = -1, cmaj = -1;
++-	int error;
++-
++-	if ((error = devsw_attach("ld", &ld_bdevsw, &bmaj,
++-	    &ld_cdevsw, &cmaj)) != 0)
++-		panic("cannot attach ld: %d", error);
++-        
++-	config_init_component(cfdriver_ioconf_ld_virtio,
++-	    cfattach_ioconf_ld_virtio, cfdata_ioconf_ld_virtio);
++-}
+++#include "ioconf.h"
++ 
++ /*
+++ * ld_virtio.c attaches its ioconf from its module command, and the ld
+++ * module (ld.c, in librumpdev_ld) attaches ld's devsw and cfdriver.
+++ * All that is left here is creating device nodes once probing is done.
+++ *
++  * Pseudo-devfs.  Since creating device nodes is non-free, don't
++  * speculatively create hundreds of them (= milliseconds slower
++  * bootstrap).  Instead, after the probe is done, see which units
++@@ -63,8 +52,14 @@ RUMP_COMPONENT(RUMP_COMPONENT_DEV)
++  */
++ RUMP_COMPONENT(RUMP_COMPONENT_POSTINIT)
++ {
+++	extern const struct bdevsw ld_bdevsw;
+++	extern const struct cdevsw ld_cdevsw;
+++	devmajor_t bmaj, cmaj;
++ 	int error, i;
++ 
+++	bmaj = bdevsw_lookup_major(&ld_bdevsw);
+++	cmaj = cdevsw_lookup_major(&ld_cdevsw);
+++
++ 	for (i = 0; i < 10; i++) {
++ 		char bbase[] = "/dev/ldX";
++ 		char rbase[] = "/dev/rldX";
++diff --git a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_vioscsi/Makefile b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_vioscsi/Makefile
++index d91c40573..a12a1c51c 100644
++--- a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_vioscsi/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_vioscsi/Makefile
++@@ -9,7 +9,7 @@ LIB=	rumpdev_virtio_vioscsi
++ COMMENT=VirtIO SCSI driver
++ 
++ IOCONF=	VIRTIO_VIOSCSI.ioconf
++-RUMP_COMPONENT=ioconf
+++# vioscsi.c attaches its ioconf from its module command.
++ 
++ SRCS+=	vioscsi.c
++ 
++diff --git a/buildrump.sh/src/sys/rump/include/sys/bus.h b/buildrump.sh/src/sys/rump/include/sys/bus.h
++index d9e377d13..06cd05791 100644
++--- a/buildrump.sh/src/sys/rump/include/sys/bus.h
+++++ b/buildrump.sh/src/sys/rump/include/sys/bus.h
++@@ -40,6 +40,11 @@ typedef unsigned long bus_size_t;
++ typedef unsigned long bus_space_tag_t;
++ typedef unsigned long bus_space_handle_t;
++ 
+++/* printf formats, as in x86 bus_defs.h; used by virtio(4) and others */
+++#define PRIxBUSADDR	"lx"
+++#define PRIxBUSSIZE	"lx"
+++#define PRIuBUSSIZE	"lu"
+++
++ /* bus dma defs */
++ struct bus_dma_tag {
++ 	unsigned long long _bounce_thresh;
+-- 
+2.43.0
+

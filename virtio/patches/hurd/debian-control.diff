@@ -1,0 +1,14 @@
+diff --git a/debian/control b/debian/control
+index 60f48d2..11f9757 100644
+--- a/debian/control
++++ b/debian/control
+@@ -15,7 +15,8 @@ Build-Depends-Arch:
+  libgcrypt20-dev (>= 1.11.0~) <!stage1 !stage2>,
+  libncurses-dev <!stage1 !stage2>,
+  libparted-dev <!stage1 !stage2>,
+- librumpdev-disk-dev (>= 0~20250111-10) <!stage1 !stage2>,
++ librumpdev-disk-dev (>= 0~20250111-10.1~virtio3) <!stage1 !stage2>,
++ librumpdev-pci-dev (>= 0~20250111-10.1~virtio3) <!stage1 !stage2>,
+  librumpdev-if-dev <!stage1 !stage2>,
+  librumpnet-dev <!stage1 !stage2>,
+  librumpdev-usb-dev <!stage1 !stage2>,

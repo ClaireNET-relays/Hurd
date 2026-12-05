@@ -1,0 +1,49 @@
+From 15d2c0895b1ce6ce076cf1856c90ac9de3ea7d95 Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Mon, 30 Nov 2026 20:24:53 +0000
+Subject: [PATCH 2/3] rumpdisk: Add support for virtio-blk disks
+
+Link NetBSD's ld_virtio driver into the SATA/IDE/NVMe rumpdisk.
+virtio-blk disks attach as ldN, which this rumpdisk already accepts for
+NVMe.
+
+This needs a rump kernel that ships librumpdev_virtio_ld built against
+the shared librumpdev_ld (Debian rumpkernel 0~20250111-11).
+
+* rumpdisk/Makefile (RUMPSATA): Add rumpdev_virtio_ld, before rumpdev_pci_virtio.
+* rumpdisk/block-rump.c (RUMP_TYPE_STRING): Mention virtio rather than
+virtio-scsi.
+---
+ rumpdisk/Makefile     | 2 +-
+ rumpdisk/block-rump.c | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/rumpdisk/Makefile b/rumpdisk/Makefile
+index ec09326d7..7085f27b8 100644
+--- a/rumpdisk/Makefile
++++ b/rumpdisk/Makefile
+@@ -20,7 +20,7 @@ RUMPLIBS=rump rumpuser rumpdev rumpdev_disk rumpdev_pci rumpvfs
+ # modules are initialized before virtio_pci attaches the devices and looks
+ # for a driver for them.
+ RUMPSATA=rumpdev_ahcisata rumpdev_piixide rumpdev_ata rumpdev_nvme rumpdev_ld_nvme rumpdev_ld \
+-	 rumpdev_scsipi rumpdev_virtio_vioscsi rumpdev_pci_virtio
++	 rumpdev_scsipi rumpdev_virtio_vioscsi rumpdev_virtio_ld rumpdev_pci_virtio
+ RUMPUSB=rumpdev_usb rumpdev_pci_usbhc rumpdev_umass rumpdev_scsipi
+ 
+ # If we have a configured tree, include the configuration so that we
+diff --git a/rumpdisk/block-rump.c b/rumpdisk/block-rump.c
+index 17e64c928..ea43644c7 100644
+--- a/rumpdisk/block-rump.c
++++ b/rumpdisk/block-rump.c
+@@ -57,7 +57,7 @@
+ #endif
+ 
+ #ifdef _RUMP_SATA
+-#define RUMP_TYPE_STRING "rump SATA/IDE/NVMe/virtio-scsi"
++#define RUMP_TYPE_STRING "rump SATA/IDE/NVMe/virtio"
+ #else
+ #define RUMP_TYPE_STRING "rump USB"
+ #endif
+-- 
+2.43.0
+

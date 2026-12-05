@@ -1,0 +1,6 @@
+# Copy to %UserProfile%\.wslconfig, then run "wsl --shutdown" in PowerShell.
+# Adjust memory to about half your RAM. The Hurd build VM gets 2 GB of this.
+[wsl2]
+memory=8GB
+processors=4
+nestedVirtualization=true

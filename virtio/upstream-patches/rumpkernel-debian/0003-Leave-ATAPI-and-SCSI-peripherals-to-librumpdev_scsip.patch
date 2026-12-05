@@ -1,0 +1,96 @@
+From db951497cdaf127df64627fa996d83f5b31e528b Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 29 Nov 2026 23:52:37 +0000
+Subject: [PATCH 3/5] Leave ATAPI and SCSI peripherals to librumpdev_scsipi
+
+librumpdev_ata bundled cd.c and atapi_base.c and declared atapibus, cd,
+sd, st and uk in its ioconf, all of which librumpdev_scsipi also
+provides.  A static link of both (needed as soon as scsibus is wanted,
+e.g. for virtio-scsi) then fails with duplicate symbols, and at run time
+the second component fails config_init_component() with EEXIST and
+loses all its drivers.
+
+- patches/ata-scsipi-dedup.diff: keep only the ATA code in libata, as
+  in NetBSD.  Users of librumpdev_ata must now also link
+  librumpdev_scsipi for ATAPI devices; hurd's rumpdisk already does.
+---
+ debian/patches/ata-scsipi-dedup.diff | 55 ++++++++++++++++++++++++++++
+ debian/patches/series                |  1 +
+ 2 files changed, 56 insertions(+)
+ create mode 100644 debian/patches/ata-scsipi-dedup.diff
+
+diff --git a/debian/patches/ata-scsipi-dedup.diff b/debian/patches/ata-scsipi-dedup.diff
+new file mode 100644
+index 000000000..345d6bbb9
+--- /dev/null
++++ b/debian/patches/ata-scsipi-dedup.diff
+@@ -0,0 +1,55 @@
++Description: rump libata: leave ATAPI/SCSI peripherals to libscsipi
++ Debian's libata bundled cd.c and atapi_base.c from dev/scsipi and declared
++ atapibus, cd, sd, st and uk in its own ioconf. libscsipi builds and
++ declares the same things. That is harmless while scsipi is only linked to
++ resolve symbols, but any binary that also needs the scsipi component
++ (scsibus for virtio-scsi, for example) gets duplicate symbols when statically
++ linked. At run time the second component to register then fails
++ config_init_component() with EEXIST and loses all of its drivers.
++ .
++ Keep ATA-only code here (atabus, wd, the wdc ATAPI glue) and let
++ libscsipi provide atapibus and the cd/sd peripherals, as in NetBSD.
++ libata users must now also link librumpdev_scsipi, which rumpdisk
++ already does.
++Author: Ali Raheem
++Forwarded: no
++Last-Update: 2026-11-29
++
++--- a/buildrump.sh/src/sys/rump/dev/lib/libata/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libata/Makefile
++@@ -9,7 +9,9 @@
++ COMMENT=ATA && ATAPI
++ IOCONF=	ATA.ioconf
++ 
++-SRCS+=	atapi_wdc.c atapi_base.c cd.c
+++# atapi_base.c and cd.c come from librumpdev_scsipi, as do the
+++# atapibus/cd/sd attachments.
+++SRCS+=	atapi_wdc.c
++ SRCS+=	wd.c ata.c ata_wdc.c ata_subr.c ata_recovery.c
++ SRCS+=	wdc.c
++ 
++--- a/buildrump.sh/src/sys/rump/dev/lib/libata/ATA.ioconf
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libata/ATA.ioconf
++@@ -7,7 +7,6 @@
++ 
++ pseudo-root ahcisata*
++ pseudo-root piixide*
++-pseudo-root atapi*
++ 
++ 
++ # ATA (IDE) bus support
++@@ -18,12 +17,5 @@
++ # IDE drives
++ wd*     	at atabus? drive? flags 0x0000
++ 
++-# ATAPI devices
++-# flags have the same meanig as for IDE drives.
++-atapibus*	at atapi? channel?
++-atapibus*	at ahcisata? channel?
++-atapibus*	at piixide? channel?
++-cd*		at atapibus? drive ? flags 0x0000  #ATAPI CD-ROM drives
++-sd*		at atapibus? drive ? flags 0x0000  #ATAPI disk drives
++-st*		at atapibus? drive ? flags 0x0000  #ATAPI tape drives
++-uk*		at atapibus? drive ? flags 0x0000  #ATAPI unkown
+++# ATAPI devices (atapibus, cd, sd) are configured by librumpdev_scsipi,
+++# which attaches atapibus at any parent with the atapi attribute.
+diff --git a/debian/patches/series b/debian/patches/series
+index 713d84025..513e39984 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -1,5 +1,6 @@
+ path_max.diff
+ ata-rump.diff
++ata-scsipi-dedup.diff
+ piixide-rump.diff
+ ahcisata-rump.diff
+ busspaceunmap-rump.diff
+-- 
+2.43.0
+

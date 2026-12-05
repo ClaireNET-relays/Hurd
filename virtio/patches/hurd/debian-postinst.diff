@@ -1,0 +1,34 @@
+diff --git a/debian/hurd.postinst b/debian/hurd.postinst
+index 0b181ef..18dc000 100644
+--- a/debian/hurd.postinst
++++ b/debian/hurd.postinst
+@@ -66,6 +66,29 @@ fi
+ 
+ #DEBHELPER#
+ 
++if [ "$1" = configure ] && [ -z "$DPKG_ROOT" ] && command -v showtrans >/dev/null; then
++	# sdN (SCSI, virtio-scsi) and ldN (NVMe, virtio-blk) disks are now
++	# served by rumpdisk through /dev/disk, as wdN are.  Recreate existing
++	# nodes that still name the gnumach device; keep any active translator
++	# (e.g. swap) and only replace the passive one.  Also create the first
++	# ld disk's nodes, which MAKEDEV did not know about before.
++	FIX_DISKS=
++	for node in /dev/sd[0-9]* /dev/ld[0-9]*; do
++		[ -e "$node" ] || continue
++		trans=$(showtrans "$node" 2>/dev/null) || continue
++		case "$trans" in
++			*@/dev/disk:*) ;;
++			*/hurd/storeio*) FIX_DISKS="$FIX_DISKS ${node#/dev/}" ;;
++		esac
++	done
++	for node in ld0 ld0s1 ld0s2 ld0s3 ld0s4; do
++		[ -e "/dev/$node" ] || FIX_DISKS="$FIX_DISKS $node"
++	done
++	if [ -n "$FIX_DISKS" ]; then
++		(cd /dev && /usr/sbin/MAKEDEV -k $FIX_DISKS) || true
++	fi
++fi
++
+ if [ "$1" = configure ] ; then
+ 	if [ ! -f "$DPKG_ROOT/var/lib/random-seed" ] ; then
+ 		if [ -f "$DPKG_ROOT/var/spool/random-seed" ] ; then

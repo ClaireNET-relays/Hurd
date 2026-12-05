@@ -1,0 +1,95 @@
+Description: rumpdisk: drive virtio-blk disks
+ Link NetBSD's ld_virtio driver into the SATA rumpdisk; virtio-blk disks
+ attach as ldN, a name the SATA build already accepts (for NVMe).
+ ld_virtio attaches late, like vioscsi, so extend the ENXIO retry from
+ sdN to ldN as well.
+ .
+ MAKEDEV did not know ldN at all; accept it and route it through
+ @/dev/disk: like wd/sd/cd. Nodes are not created by default: run
+ "cd /dev && MAKEDEV ld0 ld0s1 ld0s2 ..." as needed.
+ .
+ Applies on top of rumpdisk-virtio.patch. Needs librumpdev_virtio_ld
+ built against the shared librumpdev_ld (rumpkernel ~virtio3).
+Forwarded: no
+Last-Update: 2026-11-29
+
+diff --git a/rumpdisk/Makefile b/rumpdisk/Makefile
+index e4a123f..7a9b8dd 100644
+--- a/rumpdisk/Makefile
++++ b/rumpdisk/Makefile
+@@ -17,7 +17,7 @@
+ 
+ RUMPLIBS=rump rumpuser rumpdev rumpdev_disk rumpdev_pci rumpvfs
+ RUMPSATA=rumpdev_ahcisata rumpdev_piixide rumpdev_ata rumpdev_nvme rumpdev_ld_nvme rumpdev_ld \
+-	 rumpdev_pci_virtio rumpdev_virtio_vioscsi rumpdev_scsipi
++	 rumpdev_pci_virtio rumpdev_virtio_vioscsi rumpdev_scsipi rumpdev_virtio_ld
+ RUMPUSB=rumpdev_usb rumpdev_pci_usbhc rumpdev_umass rumpdev_scsipi
+ RUMPEXTRA=rumpdev_scsipi
+ 
+diff --git a/rumpdisk/block-rump.c b/rumpdisk/block-rump.c
+index ca44214..60f9a33 100644
+--- a/rumpdisk/block-rump.c
++++ b/rumpdisk/block-rump.c
+@@ -61,7 +61,7 @@
+ #endif
+ 
+ #ifdef _RUMP_SATA
+-#define RUMP_TYPE_STRING "rump SATA/IDE/NVMe/virtio-scsi"
++#define RUMP_TYPE_STRING "rump SATA/IDE/NVMe/virtio"
+ #else
+ #define RUMP_TYPE_STRING "rump USB"
+ #endif
+@@ -77,13 +77,14 @@
+ 
+ static bool disabled;
+ 
+-/* SCSI controllers (vioscsi) discover their disks asynchronously:
+-   scsibus probing runs in a thread after rump_init() has returned, so
+-   the root disk sdN may not exist yet when it is first opened.  Until
+-   this deadline, retry sdN opens that fail with ENXIO instead of failing
+-   them at once.  Only sd is retried: wd/ld are attached by the time
+-   rump_init() returns in practice, and boot routinely probes cd0 on
+-   machines without a CD drive, which must not stall.  */
++/* virtio controllers attach late (from their module init, after the
++   first autoconf pass), and SCSI controllers then discover disks in a
++   thread, so after rump_init() has returned the root disk sdN or ldN
++   may not exist yet when it is first opened.  Until this deadline, retry
++   sdN/ldN opens that fail with ENXIO instead of failing them at once.
++   wd is attached by the time rump_init() returns in practice, and boot
++   routinely probes cd0 on machines without a CD drive, which must not
++   stall.  */
+ #define DISK_SETTLE_SECS 15
+ static struct timespec settle_deadline;
+ 
+@@ -340,7 +341,8 @@ rumpdisk_open_common (dev_mode_t mode, const char *name, bool may_wait,
+ 
+       fd = rump_sys_open (dev_name, dev_mode_to_rump_mode (mode));
+       if (fd >= 0 || rump_errno2host (errno) != ENXIO
+-	  || strncmp (name, "sd", 2) || ! disk_may_still_appear ())
++	  || (strncmp (name, "sd", 2) && strncmp (name, "ld", 2))
++	  || ! disk_may_still_appear ())
+ 	break;
+ 
+       /* Not attached yet: drop the lock and try again.  */
+diff --git a/sutils/MAKEDEV.sh b/sutils/MAKEDEV.sh
+index 0116932..9ddca41 100644
+--- a/sutils/MAKEDEV.sh
++++ b/sutils/MAKEDEV.sh
+@@ -192,7 +192,7 @@ mkdev() {
+ 	st $I root 660 c /hurd/rumpusbdisk
+ 	st usbdisk root 660 c /hurd/symlink rumpusbdisk
+ 	;;
+-      [hrscwu]d*|ucd*)
++      [hlrscwu]d*|ucd*)
+ 	local sliceno=
+         local n="${I#*d}"
+ 	local major="${n%%[!0-9]*}"
+@@ -231,7 +231,7 @@ mkdev() {
+ 	dev=$I
+ 
+ 	case "$I" in
+-	wd*|cd*|sd*)
++	wd*|cd*|sd*|ld*)
+ 	  USE_PARTSTORE=1
+ 	  MASTER=@/dev/disk:
+ 	  ;;

@@ -1,0 +1,34 @@
+Description: rump libpci: attach PCI-PCI bridges
+ The rump PCI component only attached pci0 at mainbus, so any device
+ behind a bridge (every PCIe root port on QEMU q35, and on KVM VPSes
+ using it) was reported "not configured" and never probed. Build
+ NetBSD's ppb driver into librumpdev_pci and attach pci buses behind
+ it. The firmware (SeaBIOS) has already numbered the secondary buses,
+ so ppb only needs to attach and let pci enumerate them.
+Forwarded: no
+Last-Update: 2026-11-29
+
+diff -ruN a/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile b/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
+--- a/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
+@@ -15,6 +15,9 @@
+ SRCS+=	pci.c pci_map.c pci_quirks.c pci_subr.c pci_stub.c pci_usrreq.c
+ SRCS+=	pcibusprint.c
+ 
++# PCI-PCI bridges, so devices behind PCIe root ports (q35) are found
++SRCS+=	ppb.c
++
+ SRCS+=	rumpdev_pci.c
+ 
+ # ok, these don't _really_ belong here, but it's the only
+diff -ruN a/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf b/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
+--- a/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
+@@ -10,3 +10,7 @@
+ pseudo-root mainbus*
+ 
+ pci*    at mainbus? bus ?
++
++# PCI-PCI bridges (e.g. PCIe root ports on q35) and the buses behind them
++ppb*	at pci? dev ? function ?
++pci*	at ppb? bus ?
