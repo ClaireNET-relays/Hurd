@@ -18,10 +18,16 @@ adds an OS that the Tor network barely has.
    `/dev/kvm`:
    ```sh
    cd tor/hurd-relay-image                 # from the top of the repository
-   ./build-image.sh                        # Debian's pinned Hurd base, Tor and the overlay
+   ./build-tor-deb.sh 0.4.9.18             # our Tor with the Hurd fixes, into out/debs
+   DEBS=out/debs ./build-image.sh          # Debian's pinned Hurd base, our Tor and the overlay
    ./test-image.sh out/hurd-relay-amd64-*.img.xz   # boots it locally with a test config
    ```
-   For a virtio-disk VPS, or our patched Tor, see
+   Build our Tor first: a plain `./build-image.sh` uses Debian's Tor, which on
+   stock Hurd closes its ORPort whenever a client resets a connection before
+   `accept()`. For the virtio disk drivers and the pfinet fixes too, put the
+   `hurd`, `hurd-libs0.3` and rump runtime `.deb`s from the
+   [latest release](https://github.com/ClaireNET-relays/Hurd/releases/latest)
+   in `out/debs` before building. Details:
    [Building the image](hurd-relay-image/README.md#building-the-image).
 
    **On Windows**, build in WSL2 (Debian or Ubuntu) with nested
@@ -32,8 +38,9 @@ adds an OS that the Tor network barely has.
    (`~/...`), not under `/mnt/c`: it's much faster there, and a Windows
    checkout may have CRLF line endings that break the scripts.
 
-   `test-image.sh` prints `ok`/`FAIL` for each check and leaves the VM
-   running. Look for `ok   tor bootstrapped` near the end. The test relay is
+   `test-image.sh` prints `ok`/`FAIL` for each check, ends with
+   `RESULT: all checks ok` (exit 0) or `RESULT: N check(s) failed` (exit 1),
+   and leaves the VM running. The test relay is
    never published (`PublishServerDescriptor 0`).
 3. **Preflight the VPS.** Boot it into its rescue system, then from your
    machine: `./preflight.sh root@<rescue-ip> /dev/sda --config my-relay.conf`.
