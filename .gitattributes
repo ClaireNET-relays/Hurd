@@ -1,0 +1,2 @@
+# Shell scripts, overlay files and patches must keep LF, even in a Windows checkout
+* text=auto eol=lf
