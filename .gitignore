@@ -1,0 +1,21 @@
+# Disk images and build output (multi-GB; rebuild with tor/hurd-relay-image/build-image.sh)
+/tor/images/
+/tor/hurd-relay-image/out/
+/tor/hurd-relay-image/work/
+*.img
+*.img.xz
+*.img.tar.xz
+
+# Local VM access: private key and host keys (never commit)
+hurd_vm_key
+hurd_vm_key.pub
+hurd_known_hosts
+
+# Runtime files from run-hurd.sh / builds
+*.sock
+*.pid
+*.log
+
+# Personal relay configs: may contain the Tor family secret key
+hurd-relay.conf
+/tor/*.conf
