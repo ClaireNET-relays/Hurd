@@ -12,7 +12,7 @@ adds an OS that the Tor network barely has.
    [virtio](../virtio/) packages), legacy BIOS, and a Linux rescue system
    you can SSH into.
 2. **Get an image.** Either download the latest image and install scripts
-   from the releases page, or build one yourself on a Linux machine with KVM
+   from the [releases page](https://github.com/ClaireNET-relays/Hurd/releases/latest), or build one yourself on a Linux machine with KVM
    (no root needed):
    ```sh
    cd hurd-relay-image

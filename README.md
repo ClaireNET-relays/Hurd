@@ -15,6 +15,9 @@ Each folder has its own README.
 
 ## History
 
-This repository was started on 2026-12-05 with a clean history. The earlier
-work, its issues and its releases (the relay image and the `~virtioN`
-`.deb`s) are in `ali-raheem/ClaireNET-Hurd` and `ali-raheem/hurd-virtio`.
+**Releases** carry the relay image, its install scripts, our Tor `.deb`s and
+the virtio `hurd`/rump `.deb`s:
+[latest release](https://github.com/ClaireNET-relays/Hurd/releases/latest).
+
+This repository was started on 2026-12-05 with a clean history; earlier work
+was in two private repositories.

@@ -5,7 +5,7 @@ relay**, adding OS diversity to the Tor network. Write it to a VPS disk, drop
 in one config file, and boot. On first boot it sets the hostname, network,
 admin login and Tor, then deletes the config.
 
-**Download:** [latest release](https://github.com/ali-raheem/ClaireNET-Hurd/releases/latest)
+**Download:** [latest release](https://github.com/ClaireNET-relays/Hurd/releases/latest)
 (the image is about 70 MB, plus the install scripts).
 
 ## Requirements
@@ -28,7 +28,7 @@ Stock GNU/Hurd has no virtio drivers, so the VPS must emulate older hardware
 
 1. Download the image, its `.sha512`, `install-image.sh`, `preflight.sh`,
    `preflight-remote.sh` and `hurd-relay.conf.example` from the
-   [latest release](https://github.com/ali-raheem/ClaireNET-Hurd/releases/latest)
+   [latest release](https://github.com/ClaireNET-relays/Hurd/releases/latest)
    into one directory on a Linux machine. It needs xz, e2fsprogs (`debugfs`),
    util-linux (`sfdisk`) and ssh; no root. Then:
 
