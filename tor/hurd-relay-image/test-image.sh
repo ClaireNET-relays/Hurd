@@ -25,7 +25,9 @@
 # throwaway admin key, nickname HurdRelayTest and PublishServerDescriptor 0, so
 # the test relay never uploads a descriptor, even on a host whose port 9001 is
 # reachable from outside (QEMU user networking alone only usually prevents it).
-# Leaves the VM running for inspection; stop it with: echo quit | nc -U work/test-monitor.sock
+# Ends with a RESULT line and exits non-zero if any check failed. Leaves the VM
+# running for inspection; stop it with: ssh in and "sudo halt", then
+# echo quit | nc -q1 -U work/test-monitor.sock (a bare quit is a power cut).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$HERE/work
@@ -135,8 +137,9 @@ sleep 30   # let tor bootstrap
 $SSH "sh -s $EXPECT_DISK $FP" <<'EOF'
 export LC_ALL=C
 DISKX=$1 FP=${2:-}
+NFAIL=0
 ok() { echo "  ok   $*"; }
-bad() { echo "  FAIL $*"; }
+bad() { echo "  FAIL $*"; NFAIL=$((NFAIL + 1)); }
 chk() { d=$1; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
 cat /etc/hurd-relay-release
 echo "--- firstboot log"; sudo cat /var/log/hurd-relay-firstboot.log
@@ -208,4 +211,5 @@ echo "--- listening (expect 22 9001)"; perl /usr/local/sbin/hurd-relay-audit 10.
 echo "--- clock offset"; sudo ntpdate -q pool.ntp.org 2>&1 | tail -1
 echo "--- memory"; free -m | sed -n 2p
 echo "--- tor log"; sudo tail -5 /var/log/tor/notices.log | cut -c21-
+if [ $NFAIL = 0 ]; then echo "RESULT: all checks ok"; else echo "RESULT: $NFAIL check(s) failed"; exit 1; fi
 EOF
