@@ -13,14 +13,28 @@ adds an OS that the Tor network barely has.
    you can SSH into.
 2. **Get an image.** Either download the latest image and install scripts
    from the [releases page](https://github.com/ClaireNET-relays/Hurd/releases/latest), or build one yourself on a Linux machine with KVM
-   (no root needed):
+   (no root needed). It needs qemu-system-x86, e2fsprogs, util-linux, curl,
+   xz-utils, openssh-client and netcat-openbsd, and read/write access to
+   `/dev/kvm`:
    ```sh
-   cd hurd-relay-image
+   cd tor/hurd-relay-image                 # from the top of the repository
    ./build-image.sh                        # Debian's pinned Hurd base, Tor and the overlay
    ./test-image.sh out/hurd-relay-amd64-*.img.xz   # boots it locally with a test config
    ```
    For a virtio-disk VPS, or our patched Tor, see
    [Building the image](hurd-relay-image/README.md#building-the-image).
+
+   **On Windows**, build in WSL2 (Debian or Ubuntu) with nested
+   virtualization: copy [`wslconfig.example`](../virtio/build-machine/wslconfig.example)
+   to `%UserProfile%\.wslconfig`, run `wsl --shutdown`, then in WSL run
+   [`setup-wsl-host.sh`](../virtio/build-machine/setup-wsl-host.sh) to install
+   the packages and get `/dev/kvm` access. Clone the repository inside WSL
+   (`~/...`), not under `/mnt/c`: it's much faster there, and a Windows
+   checkout may have CRLF line endings that break the scripts.
+
+   `test-image.sh` prints `ok`/`FAIL` for each check and leaves the VM
+   running. Look for `ok   tor bootstrapped` near the end. The test relay is
+   never published (`PublishServerDescriptor 0`).
 3. **Preflight the VPS.** Boot it into its rescue system, then from your
    machine: `./preflight.sh root@<rescue-ip> /dev/sda --config my-relay.conf`.
    It changes nothing, checks the hardware and writes a starter config.
