@@ -1,0 +1,54 @@
+To: bug-hurd@gnu.org
+Subject: netdde: endless "deallocating a bogus port" loop during shutdown hangs reboot (e1000)
+
+Hi,
+
+On a Debian GNU/Hurd amd64 VPS running a Tor relay, a reboot hung in
+shutdown with the console flooded by these GNU Mach messages from
+netdde:
+
+  task /hurd/netdde(574) deallocating a bogus port 80, most probably a bug.
+  task /hurd/netdde(574) looked up a bogus port 80 for 2902, most probably a bug.
+
+The last init message before the flood was "Stopping system log
+daemon", followed by "mouse: queue full". Nothing else progressed, the
+machine was unreachable, and only a hard power cycle recovered it (the
+root filesystem then needed a manual fsck).
+
+Setup:
+- GNU Mach 1.8+git20261028, UP kernel (gnumach-1.8-amd64-up), 1 vCPU,
+  1 GB RAM, KVM (q35)
+- hurd 1:0.9.git20261028 (with rumpdisk patches for virtio-scsi, not
+  touching the network path), netdde 0.0.20200330-15
+- NIC: emulated Intel 82540EM (e1000) behind a PCIe root port, driven
+  by netdde; /dev/eth0 is "/hurd/devnode -M /dev/net eth0"
+- pfinet configured by ifup with a static IPv4 address; steady Tor relay
+  traffic (about 1 MB/s)
+
+What the logs show (the same netdde process, pid 662, from the previous
+boot):
+- 4 messages 6 minutes after boot, at the time of the first SSH logins;
+  no network reconfiguration that I know of. The network kept working.
+- 45 messages (15 "deallocating", 30 "looked up ... for 2902") at the
+  start of a normal reboot about two hours later, at the point where
+  services were being stopped. That reboot completed.
+- The machine was rebooted three more times the same way; two
+  completed, and the last is the one that hung as above. Syslog had
+  stopped by then, so I only have the console for it.
+
+The number after "for" is the message id (ipc_entry_lookup_failed() in
+ipc/ipc_space.h prints msgh_id), and 2902 is device_write_reply in the
+device_reply subsystem (base 2900, with a skip for device_close). So
+netdde seems to keep sending device_write_reply to, and then
+deallocating, the same reply port name 80, which it no longer holds.
+That would fit pfinet going away during shutdown while writes are still
+outstanding, with netdde replying to and freeing the reply port twice.
+On a UP kernel, netdde looping on this appears to starve everything
+else.
+
+I can't reproduce it on demand yet. If there's a debug build of netdde
+or more information you would like me to collect the next time it
+happens, I'm happy to do that.
+
+Thanks,
+[name]
