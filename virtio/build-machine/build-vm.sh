@@ -19,6 +19,8 @@ MEM=${MEM:-2G}
 SSH_PORT=${SSH_PORT:-2230}
 PINNED_NAME=debian-hurd-amd64-20260314.img.tar.xz
 PINNED_SHA512=0c6151e7a402c065ef337841a2586e5c6a9799955d4f25d454cb7c6e6d54e7e2d52768aea0874a794aa285089a085c3b99702de475bc2fc4f250a2ce5a9f6cf0
+RUMP_GIT=${RUMP_GIT:-https://salsa.debian.org/hurd-team/rumpkernel.git}
+RUMP_TAG=${RUMP_TAG:-debian/0_20250111-10}
 IMAGES=$WORK/images
 IMG=$WORK/buildvm.img
 KEY=$WORK/buildvm_key
@@ -99,7 +101,7 @@ sif /root/.ssh/authorized_keys gid 0
 DBG
 
     start
-    msg "installing build-deps for rumpkernel and hurd (slow on Hurd)"
+    msg "installing build-deps and source for hurd (slow on Hurd)"
     $SSH -o BatchMode=yes 'sh -s' <<'VM' || die "provisioning failed (see output above)"
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
@@ -110,13 +112,34 @@ apt-get install -y -q --no-install-recommends dpkg-dev devscripts quilt fakeroot
 apt-get build-dep -y -q hurd
 mkdir -p /root/build && cd /root/build
 apt-get source -q hurd
-# rumpkernel comes from debian-ports unreleased, which publishes no Sources
-# index, so take the packaging from the Hurd team's git instead.
-git clone https://salsa.debian.org/hurd-team/rumpkernel.git
-(cd rumpkernel && apt-get build-dep -y -q ./)
+VM
+
+    # rumpkernel's source is not in sid main (its binaries come from
+    # debian-ports unreleased, which has no Sources), so use the packaging
+    # git on salsa. Large clones over the VM's slirp network drop out, so
+    # clone on the host and send it in as a git bundle over SSH.
+    msg "cloning rumpkernel packaging from salsa (on the host)"
+    rm -rf "$WORK/rumpkernel-src" "$WORK/rumpkernel.bundle"
+    git clone -q "$RUMP_GIT" "$WORK/rumpkernel-src" || die "rumpkernel clone failed"
+    git -C "$WORK/rumpkernel-src" bundle create "$WORK/rumpkernel.bundle" --all
+    $SSH -o BatchMode=yes 'cat > /root/build/rumpkernel.bundle' < "$WORK/rumpkernel.bundle" \
+        || die "copying rumpkernel bundle into the VM failed"
+    msg "installing build-deps for rumpkernel (slow on Hurd)"
+    $SSH -o BatchMode=yes "RUMP_GIT=$RUMP_GIT RUMP_TAG=$RUMP_TAG sh -s" <<'VM' || die "rumpkernel provisioning failed"
+set -eu
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+cd /root/build
+git clone -q rumpkernel.bundle rumpkernel
+rm rumpkernel.bundle
+cd rumpkernel
+git remote set-url origin "$RUMP_GIT"
+git checkout -q -b virtio-scsi "$RUMP_TAG"
+apt-get build-dep -y -q ./
+cd /root/build
 ls -d */
 df -h / | tail -1
 VM
+    rm -f "$WORK/rumpkernel.bundle"
     msg "ready. Sources are in /root/build in the VM. Log in with: sh build-vm.sh ssh"
 }
 
@@ -128,3 +151,4 @@ case ${1:-} in
     destroy) stop; rm -f "$IMG"; msg "deleted $IMG" ;;
     *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
+

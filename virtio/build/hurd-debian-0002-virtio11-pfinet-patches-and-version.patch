@@ -1,0 +1,152 @@
+From 175dad181cf95ed69d02e8bffa9885b6dc5cb58c Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Tue, 1 Dec 2026 22:50:31 +0000
+Subject: [PATCH] virtio11: pfinet route cache + accept ECONNABORTED
+ patches, version ~virtio11
+
+---
+ debian/changelog                              | 16 ++++++--
+ .../patches/pfinet-accept-econnaborted.patch  | 41 +++++++++++++++++++
+ debian/patches/pfinet-route-cache.diff        | 40 ++++++++++++++++++
+ debian/patches/series                         |  2 +
+ 4 files changed, 96 insertions(+), 3 deletions(-)
+ create mode 100755 debian/patches/pfinet-accept-econnaborted.patch
+ create mode 100755 debian/patches/pfinet-route-cache.diff
+
+diff --git a/debian/changelog b/debian/changelog
+index e29fc9c36..a3022ec0d 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,4 +1,4 @@
+-hurd (1:0.9.git20261028-5) UNRELEASED; urgency=medium
++hurd (1:0.9.git20261028-5~virtio11) UNRELEASED; urgency=medium
+ 
+   * patches/git-virtio-scsi: rumpdisk: Add support for virtio-scsi disks.
+   * patches/git-virtio-blk: rumpdisk: Add support for virtio-blk disks.
+@@ -8,8 +8,18 @@ hurd (1:0.9.git20261028-5) UNRELEASED; urgency=medium
+     build-dep for the virtio rump drivers.
+   * hurd.postinst: Recreate sd and ld nodes that still point at the kernel
+     device, and create ld0 nodes.
+-
+- -- Ali Raheem <ClaireNET@shoryuken.me>  Sun, 29 Nov 2026 23:30:00 +0000
++  * patches/git-virtio-scsi, patches/git-virtio-blk: Link the virtio
++    drivers before rumpdev_pci_virtio, so they are registered when
++    virtio0 attaches and no "no matching child driver" errors appear.
++  * patches/pfinet-route-cache.diff: pfinet: Enlarge the IPv4 route cache
++    (2048 hash buckets, max_size 32768), so more than about 4096 connected
++    sockets no longer make route lookups fail with ENOBUFS.
++  * patches/pfinet-accept-econnaborted.patch: pfinet: Make accept() fail
++    with ECONNABORTED for a connection reset while it was in the listen
++    queue, on non-blocking listeners too (they got ENOTCONN, blocking
++    ones ECONNRESET).
++
++ -- Ali Raheem <ClaireNET@shoryuken.me>  Tue, 01 Dec 2026 23:00:00 +0000
+ 
+ hurd (1:0.9.git20261028-4) unstable; urgency=medium
+ 
+diff --git a/debian/patches/pfinet-accept-econnaborted.patch b/debian/patches/pfinet-accept-econnaborted.patch
+new file mode 100755
+index 000000000..95cd2bf17
+--- /dev/null
++++ b/debian/patches/pfinet-accept-econnaborted.patch
+@@ -0,0 +1,41 @@
++Description: pfinet: return ECONNABORTED from accept for a reset connection
++ A connection reset by the peer while still in the listen queue was
++ returned by inet_accept as a success on a non-blocking listener, and
++ S_socket_accept then failed with ENOTCONN from inet_getname.  Check for
++ TCP_CLOSE before the O_NONBLOCK shortcut and return ECONNABORTED on both
++ paths (the blocking path previously returned ECONNRESET).
++Author: Ali Raheem
++Forwarded: no
++Last-Update: 2026-12-01
++
++diff --git a/pfinet/linux-src/net/ipv4/af_inet.c b/pfinet/linux-src/net/ipv4/af_inet.c
++index 0e52a72cca99..8419dd90b711 100644
++--- a/pfinet/linux-src/net/ipv4/af_inet.c
+++++ b/pfinet/linux-src/net/ipv4/af_inet.c
++@@ -696,6 +696,16 @@ int inet_accept(struct socket *sock, struct socket *newsock, int flags)
++ 	sk2->socket = newsock;
++ 	newsk->socket = NULL;
++ 
+++	/*
+++	 *	The connection may have been reset while it was waiting
+++	 *	in the accept queue.  Report that as ECONNABORTED, as BSD
+++	 *	does, for non-blocking listeners too: otherwise the caller
+++	 *	gets a closed socket and fails later with ENOTCONN.
+++	 */
+++	err = -ECONNABORTED;
+++	if (sk2->state == TCP_CLOSE)
+++		goto do_bad_connection;
+++
++ 	if (flags & O_NONBLOCK)
++ 		goto do_half_success;
++ 
++@@ -703,9 +713,6 @@ int inet_accept(struct socket *sock, struct socket *newsock, int flags)
++ 		goto do_full_success;
++ 	if(sk2->err > 0)
++ 		goto do_connect_err;
++-	err = -ECONNABORTED;
++-	if (sk2->state == TCP_CLOSE)
++-		goto do_bad_connection;
++ do_full_success:
++ 	destroy_sock(newsk);
++ 	newsock->state = SS_CONNECTED;
+diff --git a/debian/patches/pfinet-route-cache.diff b/debian/patches/pfinet-route-cache.diff
+new file mode 100755
+index 000000000..333a49fbf
+--- /dev/null
++++ b/debian/patches/pfinet-route-cache.diff
+@@ -0,0 +1,40 @@
++Description: pfinet: enlarge the IPv4 route cache
++ The route cache allowed RT_HASH_DIVISOR*16 = 4096 entries.  Every
++ connected TCP socket holds a reference to its output route, and
++ rt_may_expire() never frees a referenced entry, so a host connected to
++ more than about 4096 peers fills the cache and every new route lookup
++ fails with ENOBUFS, including connect() to 127.0.0.1.
++ .
++ Make the hash table 2048 buckets and let rt_hash_code() use the
++ matching number of bits: gc_thresh becomes 2048 and max_size 32768
++ entries, with the same average chain length (16) at max_size.
++Author: Ali Raheem
++Forwarded: no
++Last-Update: 2026-12-01
++---
++diff --git a/pfinet/linux-src/include/net/route.h b/pfinet/linux-src/include/net/route.h
++index e9ca2fe..dcff8e8 100644
++--- a/pfinet/linux-src/include/net/route.h
+++++ b/pfinet/linux-src/include/net/route.h
++@@ -36,7 +36,7 @@
++ #warning This file is not supposed to be used outside of kernel.
++ #endif
++ 
++-#define RT_HASH_DIVISOR	    	256
+++#define RT_HASH_DIVISOR	    	2048
++ 
++ /*
++  * Prevents LRU trashing, entries considered equivalent,
++diff --git a/pfinet/linux-src/net/ipv4/route.c b/pfinet/linux-src/net/ipv4/route.c
++index f4e61b9..4bd7542 100644
++--- a/pfinet/linux-src/net/ipv4/route.c
+++++ b/pfinet/linux-src/net/ipv4/route.c
++@@ -183,7 +183,7 @@ static __inline__ unsigned rt_hash_code(u32 daddr, u32 saddr, u8 tos)
++ 	unsigned hash = ((daddr&0xF0F0F0F0)>>4)|((daddr&0x0F0F0F0F)<<4);
++ 	hash = hash^saddr^tos;
++ 	hash = hash^(hash>>16);
++-	return (hash^(hash>>8)) & 0xFF;
+++	return (hash^(hash>>8)) & (RT_HASH_DIVISOR-1);
++ }
++ 
++ #ifdef CONFIG_PROC_FS
+diff --git a/debian/patches/series b/debian/patches/series
+index 9f898112d..65bceada5 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -29,3 +29,5 @@ git-dde-linux-64bit-physaddr-64
+ git-virtio-scsi
+ git-virtio-blk
+ git-makedev-sd-ld
++pfinet-route-cache.diff
++pfinet-accept-econnaborted.patch
+-- 
+2.39.5
+
