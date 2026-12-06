@@ -1,0 +1,72 @@
+From 4710b7451bd24ad1fdb7569e9334b6dc31307f5e Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 29 Nov 2026 23:52:37 +0000
+Subject: [PATCH 2/5] Attach PCI-PCI bridges in the rump PCI component
+
+The rump PCI component only attached pci0 at mainbus, so devices behind
+a bridge were never probed.  On QEMU's q35 machine (and the KVM VPSes
+that use it) every PCIe device sits behind a root port, so neither AHCI
+nor virtio controllers there were found.
+
+- patches/rump-ppb.diff: build ppb.c into librumpdev_pci and attach pci
+  buses behind PCI-PCI bridges.  The firmware has already numbered the
+  secondary buses.
+---
+ debian/patches/rump-ppb.diff | 35 +++++++++++++++++++++++++++++++++++
+ debian/patches/series        |  1 +
+ 2 files changed, 36 insertions(+)
+ create mode 100644 debian/patches/rump-ppb.diff
+
+diff --git a/debian/patches/rump-ppb.diff b/debian/patches/rump-ppb.diff
+new file mode 100644
+index 000000000..3d697f3fe
+--- /dev/null
++++ b/debian/patches/rump-ppb.diff
+@@ -0,0 +1,35 @@
++Description: rump libpci: attach PCI-PCI bridges
++ The rump PCI component only attached pci0 at mainbus, so any device
++ behind a bridge (every PCIe root port on QEMU q35, and on KVM VPSes
++ using it) was reported "not configured" and never probed. Build
++ NetBSD's ppb driver into librumpdev_pci and attach pci buses behind
++ it. The firmware (SeaBIOS) has already numbered the secondary buses,
++ so ppb only needs to attach and let pci enumerate them.
++Author: Ali Raheem
++Forwarded: no
++Last-Update: 2026-11-29
++
++diff -ruN a/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile b/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
++--- a/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci/Makefile
++@@ -15,6 +15,9 @@
++ SRCS+=	pci.c pci_map.c pci_quirks.c pci_subr.c pci_stub.c pci_usrreq.c
++ SRCS+=	pcibusprint.c
++ 
+++# PCI-PCI bridges, so devices behind PCIe root ports (q35) are found
+++SRCS+=	ppb.c
+++
++ SRCS+=	rumpdev_pci.c
++ 
++ # ok, these don't _really_ belong here, but it's the only
++diff -ruN a/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf b/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
++--- a/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libpci/PCI.ioconf
++@@ -10,3 +10,7 @@
++ pseudo-root mainbus*
++ 
++ pci*    at mainbus? bus ?
+++
+++# PCI-PCI bridges (e.g. PCIe root ports on q35) and the buses behind them
+++ppb*	at pci? dev ? function ?
+++pci*	at ppb? bus ?
+diff --git a/debian/patches/series b/debian/patches/series
+index 3f4dc1a10..713d84025 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -33,3 +33,4 @@ nonstring
+ dma_bounce_buffers.diff
+ nvme-ld.diff
+ virtio-rump.diff
++rump-ppb.diff
+-- 
+2.43.0
+

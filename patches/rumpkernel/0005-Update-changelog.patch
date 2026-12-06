@@ -1,0 +1,37 @@
+From 07c1bc9f9debe8f2625f8826778fc122f3164ffc Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 29 Nov 2026 23:52:38 +0000
+Subject: [PATCH 5/5] Update changelog
+
+---
+ debian/changelog | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/debian/changelog b/debian/changelog
+index 5c37758f1..eb04e8f6d 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,20 @@
++rumpkernel (0~20250111-11) UNRELEASED; urgency=medium
++
++  * patches/no-virtio-rump.diff: Only keep virtio-net and virtio-rng
++    disabled.
++  * patches/virtio-rump.diff: Fix building the virtio PCI bus, virtio-scsi
++    and virtio-blk drivers.
++  * Ship librumpdev_pci_virtio, librumpdev_virtio_vioscsi and
++    librumpdev_virtio_ld.
++  * patches/rump-ppb.diff: Attach PCI-PCI bridges, so that devices behind
++    PCIe root ports (e.g. QEMU q35) are probed.
++  * patches/ata-scsipi-dedup.diff: Leave ATAPI and SCSI peripherals to
++    librumpdev_scsipi.
++  * patches/rump-driver-modules.diff: Attach driver modules before
++    config_finalize(), so that rump_init() waits for virtio-scsi disks.
++
++ -- Ali Raheem <ClaireNET@shoryuken.me>  Sun, 29 Nov 2026 23:30:00 +0000
++
+ rumpkernel (0~20250111-10) unreleased; urgency=medium
+ 
+   [ Mike Kelly ]
+-- 
+2.43.0
+

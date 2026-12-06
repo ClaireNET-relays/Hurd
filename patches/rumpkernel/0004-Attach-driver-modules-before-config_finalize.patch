@@ -1,0 +1,92 @@
+From 45186f74b0778a6c3e1e6ff8ffede5f89c16162f Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 29 Nov 2026 23:52:37 +0000
+Subject: [PATCH 4/5] Attach driver modules before config_finalize()
+
+virtio_pci, vioscsi and ld_virtio are module drivers, which rump only
+initialized after config_finalize() had run, so nothing waited for
+their deferred configuration: rump_init() returned before vioscsi's
+scsibus had found sd0, and the root filesystem's first open of sd0
+failed with ENXIO.
+
+- patches/rump-driver-modules.diff: initialize MODULE_CLASS_DRIVER
+  modules before config_finalize(), as the kernel's configure() does.
+---
+ debian/patches/rump-driver-modules.diff | 55 +++++++++++++++++++++++++
+ debian/patches/series                   |  1 +
+ 2 files changed, 56 insertions(+)
+ create mode 100644 debian/patches/rump-driver-modules.diff
+
+diff --git a/debian/patches/rump-driver-modules.diff b/debian/patches/rump-driver-modules.diff
+new file mode 100644
+index 000000000..7e2da09e4
+--- /dev/null
++++ b/debian/patches/rump-driver-modules.diff
+@@ -0,0 +1,55 @@
++Description: rump: attach driver modules before config_finalize()
++ Drivers built as modules rather than ioconf components (virtio_pci,
++ vioscsi, ld_virtio) were only initialized by rump_init()'s
++ module_init_class(MODULE_CLASS_ANY), which runs after the device
++ faction has already called config_finalize().  Anything they deferred
++ with config_pending_incr() was then not waited for: vioscsi's scsibus
++ discovers its disks in a thread, so rump_init() returned before sd0
++ had attached and the first open of the root disk failed with ENXIO.
++ .
++ Initialize MODULE_CLASS_DRIVER modules right after mainbus and the
++ ioconf components have attached, as the kernel's configure() does, so
++ config_finalize() waits for their deferred configuration too, as it
++ already does for atabus.  The later module_init_class(MODULE_CLASS_ANY)
++ skips the modules already initialized.
++ .
++ Module drivers are initialized in link order.  Programs should link
++ virtio device drivers (vioscsi, ld_virtio) before the virtio_pci
++ transport, otherwise virtio_pci attaches virtio0 first and reports "no
++ matching child driver; not configured", which config_finalize() now
++ counts as an autoconfiguration error (the child still attaches when
++ its module rescans).
++Author: Ali Raheem
++Forwarded: no
++Last-Update: 2026-11-29
++---
++--- a/buildrump.sh/src/sys/rump/librump/rumpdev/rump_dev.c
+++++ b/buildrump.sh/src/sys/rump/librump/rumpdev/rump_dev.c
++@@ -30,6 +30,7 @@ __KERNEL_RCSID(0, "$NetBSD: rump_dev.c,v
++ 
++ #include <sys/param.h>
++ #include <sys/device.h>
+++#include <sys/module.h>
++ 
++ #include <rump-sys/kern.h>
++ #include <rump-sys/dev.h>
++@@ -79,6 +80,19 @@ RUMP_COMPONENT(RUMP__FACTION_DEV)
++ 			panic("no mainbus");
++ 
++ 		rump_component_init(RUMP_COMPONENT_DEV_AFTERMAINBUS);
+++
+++		/*
+++		 * Initialize the drivers that are built as modules
+++		 * rather than as ioconf components (e.g. virtio_pci,
+++		 * vioscsi, ld_virtio), as configure() does in the
+++		 * kernel, so that they attach before config_finalize().
+++		 * Otherwise they would only attach in rump_init()'s
+++		 * module_init_class(MODULE_CLASS_ANY), after
+++		 * config_finalize() has stopped waiting for deferred
+++		 * configuration, and rump_init() could return before
+++		 * e.g. scsibus has discovered its disks.
+++		 */
+++		module_init_class(MODULE_CLASS_DRIVER);
++ 	}
++ 	config_finalize();
++ 
+diff --git a/debian/patches/series b/debian/patches/series
+index 513e39984..cbc721b92 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -35,3 +35,4 @@ dma_bounce_buffers.diff
+ nvme-ld.diff
+ virtio-rump.diff
+ rump-ppb.diff
++rump-driver-modules.diff
+-- 
+2.43.0
+

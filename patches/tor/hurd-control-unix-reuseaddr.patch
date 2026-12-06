@@ -1,0 +1,25 @@
+Description: don't set SO_REUSEADDR on accepted AF_UNIX connections
+ Tor sets SO_REUSEADDR on every accepted socket and closes the connection if
+ that fails. SO_REUSEADDR has no meaning for AF_UNIX, and GNU/Hurd's local
+ socket server (pflocal) rejects it with ENOPROTOOPT, so on Hurd every
+ connection to a ControlSocket (Debian's default /run/tor/control) was closed
+ straight after accept(), logging "Error setting SO_REUSEADDR flag on
+ Control: Protocol not available". Skip the call for AF_UNIX listeners.
+Author: hurd-relay
+Forwarded: not yet
+Last-Update: 2026-12-01
+
+--- a/src/core/mainloop/connection.c
++++ b/src/core/mainloop/connection.c
+@@ -1989,7 +1989,10 @@
+   /* We accepted a new conn; run OOS handler */
+   connection_check_oos(get_n_open_sockets(), 0);
+ 
+-  if (make_socket_reuseable(news) < 0) {
++  /* SO_REUSEADDR means nothing for an AF_UNIX connection, and GNU/Hurd's
++   * pflocal rejects it (ENOPROTOOPT), which made every control connection
++   * on a ControlSocket fail. */
++  if (conn->socket_family != AF_UNIX && make_socket_reuseable(news) < 0) {
+     if (tor_socket_errno(news) == EINVAL) {
+       /* This can happen on OSX if we get a badly timed shutdown. */
+       log_debug(LD_NET, "make_socket_reuseable returned EINVAL");

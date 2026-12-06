@@ -1,0 +1,41 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          hurd-relay-rootdisk
+# Required-Start:
+# Required-Stop:
+# X-Start-Before:    checkroot
+# Default-Start:     S
+# Default-Stop:
+# Short-Description: Point fstab and grubenv at the disk the Hurd booted from
+### END INIT INFO
+# The root disk is wd0 on SATA/IDE, sd0 on virtio-scsi and ld0 on virtio-blk;
+# GRUB picks one at boot (/etc/grub.d/01_hurd_relay). Before checkroot fscks
+# the root device named in fstab, make fstab (root and swap) name the disk we
+# actually booted from, and record it in grubenv for the next boot. Normally
+# both already match and nothing is written. When the disk type was changed,
+# / is made writable for a moment, the same as fsck itself does for repairs.
+
+case "$1" in
+	start) ;;
+	stop|restart|force-reload|status) exit 0 ;;
+	*) echo "Usage: $0 start" >&2; exit 3 ;;
+esac
+
+disk=$(sed -n 's/.*root=part:[0-9]*:device:\([a-z][a-z]*[0-9][0-9]*\).*/\1/p' /proc/cmdline 2>/dev/null)
+case "$disk" in wd[0-9]*|sd[0-9]*|ld[0-9]*) ;; *) exit 0 ;; esac
+fdisk=$(awk '$2 == "/" { d = $1; sub("^/dev/", "", d); sub("s[0-9]+$", "", d); print d }' /etc/fstab)
+edisk=$(grub-editenv /boot/grub/grubenv list 2>/dev/null | sed -n 's/^hurd_disk=//p')
+[ "$fdisk" = "$disk" ] && [ "$edisk" = "$disk" ] && exit 0
+
+echo "hurd-relay: root disk is $disk (fstab: ${fdisk:-none}, grubenv: ${edisk:-unset}); updating"
+fsysopts / --writable 2>/dev/null || { echo "hurd-relay: cannot make / writable; fstab not updated"; exit 0; }
+if [ -n "$fdisk" ] && [ "$fdisk" != "$disk" ]; then
+	sed "s#^/dev/${fdisk}s\([0-9]\)#/dev/${disk}s\1#" /etc/fstab > /etc/fstab.hurd-relay \
+		&& mv /etc/fstab.hurd-relay /etc/fstab
+fi
+[ "$edisk" = "$disk" ] || grub-editenv /boot/grub/grubenv set hurd_disk="$disk"
+echo "$(date -u '+%F %T') root disk $disk (fstab was ${fdisk:-none}, grubenv ${edisk:-unset})" \
+	>> /var/log/hurd-relay-rootdisk.log
+sync
+fsysopts / --readonly 2>/dev/null || true
+exit 0

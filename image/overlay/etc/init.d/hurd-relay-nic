@@ -1,0 +1,62 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          hurd-relay-nic
+# Required-Start:    mountall
+# Required-Stop:
+# X-Start-Before:    networking
+# Default-Start:     S
+# Default-Stop:
+# Short-Description: Point /dev/eth0 at rumpnet's vioif0 on a virtio-net VPS
+### END INIT INFO
+# EXPERIMENTAL, and not yet tested at boot (only the manual steps were
+# smoke-tested; see "virtio-net (experimental)" in the top README).
+#
+# Stock Hurd drives the NIC with netdde (/dev/eth0 = devnode on /dev/net),
+# which has no virtio-net driver. Images built with the virtio packages
+# from ~vioif1 on link NetBSD's vioif driver into /hurd/rumpnet. When the
+# VPS has a virtio-net NIC (1af4:1000 legacy or 1af4:1041 modern) and no
+# e1000, make /dev/eth0 a devnode on rumpnet's vioif0, so ifupdown, pfinet
+# and dhclient keep using /dev/eth0 as before. When the virtio NIC is gone
+# again (e.g. the VPS was switched to e1000), put netdde back.
+# rumpnet is only started for virtio-net: it would also grab an e1000 (wm),
+# which netdde drives.
+
+case "$1" in
+	start) ;;
+	stop|restart|force-reload|status) exit 0 ;;
+	*) echo "Usage: $0 start" >&2; exit 3 ;;
+esac
+
+LOG=/var/log/hurd-relay-nic.log
+NETDDE="/hurd/devnode -M /dev/net eth0"
+VIOIF="/hurd/devnode -M /dev/rumpnet vioif0"
+
+grep -q librumpdev_virtio_if_vioif /hurd/rumpnet 2>/dev/null || exit 0
+
+# PCI vendor:device ids of every function, from the PCI arbiter's config files
+# (read with od: test -r is false on these files, even for root)
+virtio=0 e1000=0
+for f in /servers/bus/pci/*/*/*/*/config; do
+	id=$(od -An -tx2 -N4 "$f" 2>/dev/null | awk '{print $1 ":" $2}')
+	case "$id" in
+		1af4:1000|1af4:1041) virtio=1 ;;
+		8086:100e) e1000=1 ;;
+	esac
+done
+
+cur=$(showtrans /dev/eth0 2>/dev/null)
+if [ $virtio = 1 ] && [ $e1000 = 0 ]; then want=$VIOIF; else want=$NETDDE; fi
+# Leave a /dev/eth0 set up some other way alone.
+[ "$cur" = "$want" ] && exit 0
+[ "$cur" = "$NETDDE" ] || [ "$cur" = "$VIOIF" ] || exit 0
+
+if [ "$want" = "$VIOIF" ]; then
+	[ -e /dev/rumpnet ] || settrans -c /dev/rumpnet /hurd/rumpnet || exit 0
+	what="virtio-net: /dev/eth0 -> rumpnet vioif0 (experimental)"
+else
+	what="no virtio-net: /dev/eth0 -> netdde"
+fi
+echo "hurd-relay: $what"
+settrans -fgp /dev/eth0 $want || { echo "hurd-relay: settrans /dev/eth0 failed"; exit 0; }
+echo "$(date -u '+%F %T') $what (was: $cur)" >> "$LOG"
+exit 0

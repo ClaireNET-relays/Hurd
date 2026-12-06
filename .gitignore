@@ -1,0 +1,15 @@
+# Base images, build output and VM scratch files (rebuilt by the scripts)
+/images/
+/image/out/
+/image/work/
+*.img
+*.img.xz
+*.img.tar.xz
+*.sock
+*.pid
+*.log
+
+# Relay configs: may contain the Tor family secret key
+/*.conf
+hurd-relay.conf
+my-relay.conf

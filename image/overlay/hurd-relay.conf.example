@@ -1,0 +1,60 @@
+# hurd-relay.conf — first-boot configuration for the hurd-relay image
+#
+# Copy to /hurd-relay.conf on the image's root filesystem (partition 2), e.g.
+# from the rescue system after writing the image:
+#
+#     mount /dev/sda2 /mnt
+#     cp hurd-relay.conf /mnt/hurd-relay.conf
+#     umount /mnt
+#
+# On boot it is applied, then shredded (it may hold your family secret key).
+# Progress: /var/log/hurd-relay-firstboot.log. This file is read as /bin/sh:
+# quote values that contain spaces.
+
+# ---- system -----------------------------------------------------------------
+HOSTNAME=hurd-relay
+
+# Network: dhcp, or static with ADDRESS (CIDR), GATEWAY and DNS
+NET=dhcp
+#NET=static
+#ADDRESS=203.0.113.10/24
+#GATEWAY=203.0.113.1
+#DNS="9.9.9.9 1.1.1.1"
+
+# ---- admin login (required) ---------------------------------------------------
+# SSH is key-only; root login is disabled.
+ADMIN_USER=relayadmin
+ADMIN_SSH_KEY="ssh-ed25519 AAAA... you@laptop"
+
+# Optional password hash (from: openssl passwd -6). Without one, the admin has
+# passwordless sudo and there is NO console login: keep your SSH key safe.
+# With one, it's needed for sudo, and allows console login.
+ADMIN_PASSWORD_HASH=''
+
+# ---- maintenance --------------------------------------------------------------
+# weekly: apt upgrade once a week at a random time (never removes packages),
+#         restart tor/sshd for upgraded libraries, reboot for kernel/Hurd/libc
+#         updates. Log: /var/log/hurd-relay-upgrade.log
+# off:    upgrade by hand (sudo hurd-relay-upgrade)
+AUTO_UPGRADE=weekly
+
+# ---- tor relay (non-exit) -------------------------------------------------------
+TOR_NICKNAME=MyHurdRelay                 # 1-19 letters/digits
+TOR_CONTACT="email:you[]example.org"      # required
+TOR_ORPORT=9001
+
+TOR_RATE="256 KBytes"                    # sustained; Tor KBytes = 1024 bytes
+TOR_BURST="512 KBytes"
+#TOR_ACCOUNTING_MAX="600 GBytes"         # monthly cap on outbound traffic
+#TOR_ACCOUNTING_START="month 1 00:00"
+TOR_MAXMEM="256 MB"                      # MaxMemInQueues; fine for 1 GB RAM
+
+# Family (optional). If you run other relays: FamilyId plus the family secret
+# key (base64 of your *.secret_family_key file: base64 -w0 <file>), and
+# MyFamily listing your other relays' fingerprints.
+#TOR_FAMILY_ID=
+#TOR_FAMILY_KEY_B64=
+#TOR_MY_FAMILY="FINGERPRINT1, FINGERPRINT2"
+
+# Extra torrc lines, appended verbatim (optional)
+#TOR_EXTRA_CONFIG="NumCPUs 1"

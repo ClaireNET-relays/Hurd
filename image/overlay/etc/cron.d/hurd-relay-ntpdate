@@ -1,0 +1,7 @@
+# hurd-relay: keep the clock right. There is no NTP daemon for hurd-amd64,
+# and adjtime slewing has no effect on Hurd, so step with ntpdate: once at boot
+# (after a short wait for the network) and every 30 minutes, so each step is small.
+SHELL=/bin/sh
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+@reboot      root  sleep 20; ntpdate -b -s pool.ntp.org
+*/30 * * * * root  ntpdate -b -s pool.ntp.org
