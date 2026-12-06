@@ -33,7 +33,7 @@ else
 	if [ "$size" -ge 4 ]; then say OK "disk size: /dev/$DISK ${size} GB"; else say FAIL "disk size: /dev/$DISK ${size} GB (need 4 GB+)"; fi
 	pci=$(pci_of "/sys/block/$DISK/device")
 	cls=$(cat "$pci/class" 2>/dev/null); id=$(ids "$pci"); drv=$(basename "$(readlink "$pci/driver" 2>/dev/null)" 2>/dev/null)
-	# "NEED" = works only with an image built with the ~virtio hurd and
+	# "NEED" = works only with an image built with the virtio hurd and
 	# rumpkernel packages (install-image.sh checks the image).
 	case "$id:$cls" in
 		1af4:1048:*|1af4:1004:*)
@@ -48,7 +48,7 @@ else
 		*) say WARN "disk controller: class $cls ($id, driver ${drv:-?}); untested with Hurd" ;;
 	esac
 	# Stock Hurd's rumpdisk only scans PCI bus 0: a controller behind a bridge
-	# (e.g. a q35 root port) is invisible to it. the ~virtio build adds bridges.
+	# (e.g. a q35 root port) is invisible to it. the virtio build adds bridges.
 	bus=$(pci_bus "$pci")
 	if [ -n "$bus" ] && [ "$bus" != 00 ]; then
 		say NEED "disk controller location: PCI bus $bus, behind a bridge ($(basename "$pci")); stock Hurd only finds disks on bus 0"

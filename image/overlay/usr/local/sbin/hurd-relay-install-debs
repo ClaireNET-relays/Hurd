@@ -1,13 +1,12 @@
 #!/bin/sh
 # hurd-relay-install-debs — install updated packages that the image holds
-# (the ~virtio hurd and rump libraries, our patched tor), the safe way.
+# (the virtio hurd and rump libraries, our patched tor), the safe way.
 #
 #   sudo hurd-relay-install-debs DIR            install DIR/*.deb, then reboot
 #   sudo hurd-relay-install-debs --no-reboot DIR  install, restart tor, no reboot
 #
-# A plain "dpkg -i" on a busy relay hung Claire-is (2026-12-01) halfway through
-# unpacking hurd, and the dropped SSH session left the package half-installed.
-# So this:
+# A plain "dpkg -i" on a busy relay can hang halfway through unpacking hurd,
+# and a dropped SSH session then leaves the package half-installed. So this:
 #   1. checks the .debs and pauses the watchdog and the weekly upgrade (their
 #      lock, /run/hurd-relay-upgrade.lock, so neither restarts tor meanwhile);
 #   2. stops tor, which frees most of the memory and drops its thousands of

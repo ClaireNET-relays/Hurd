@@ -5,7 +5,7 @@
 #   ./preflight.sh root@RESCUE-IP [DISK] [--config FILE]     (DISK default /dev/sda)
 #
 # Checks: BIOS (not UEFI), target disk on SATA/AHCI or IDE (virtio-scsi,
-# virtio-blk or a disk behind a PCI bridge only with the ~virtio packages),
+# virtio-blk or a disk behind a PCI bridge only with the virtio packages),
 # e1000 NIC (not virtio), disk >= 4 GB, RAM, and the tools install-image.sh
 # needs on the rescue side. Exits 1 if any check FAILs. Changes nothing on the VPS.
 #
@@ -39,7 +39,7 @@ echo "$out" | sed -n 's/^CHECK \([A-Z]*\) \(.*\)/  \1\t\2/p' | sed 's/^  OK\t/  
 ROOTDISK=$(echo "$out" | sed -n 's/^ROOTDISK //p' | head -1)
 [ -z "$ROOTDISK" ] || echo "  root disk under Hurd: $ROOTDISK"
 if echo "$out" | grep -q '^CHECK NEED'; then
-	echo "  'needs': only images built with the ~virtio packages support this"
+	echo "  'needs': only images built with the virtio packages support this"
 	echo "  (rumpdisk line in the image's /etc/hurd-relay-release; install-image.sh checks it)."
 fi
 NETLINES=$(echo "$out" | sed -n 's/^CONF //p')

@@ -157,7 +157,7 @@ if [ "$NEEDS_VIRTIO" = 1 ]; then
 	case "$ROOT_DISK" in sd0) need=virtio-scsi ;; ld0) need=virtio-blk ;; *) need="PCI bridges" ;; esac
 	case "$rumpdisk" in
 		*"$need"*) ;;
-		*) die "this VPS needs $need support in rumpdisk, which this image lacks (rumpdisk: ${rumpdisk:-unknown}); use an image built with the ~virtio packages" ;;
+		*) die "this VPS needs $need support in rumpdisk, which this image lacks (rumpdisk: ${rumpdisk:-unknown}); use an image built with the virtio packages" ;;
 	esac
 fi
 grub_set() {	# key value: set a variable in the image's GRUB environment block

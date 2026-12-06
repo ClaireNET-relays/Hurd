@@ -149,8 +149,8 @@ chk "fstab root and swap on $DISKX"   sh -c "grep -q '^/dev/${DISKX}s2[[:space:]
 chk "grubenv hurd_disk=$DISKX"        sh -c "grub-editenv /boot/grub/grubenv list | grep -qx hurd_disk=$DISKX"
 chk "swap active"                     sh -c 'free | awk "/^Swap:/ {exit !(\$2 > 0)}"'
 case "$(dpkg-query -W -f '${Version}' hurd)" in *virtio*)
-chk "~virtio packages on hold"   sh -c 'apt-mark showhold | grep -qx hurd && apt-mark showhold | grep -qx librumpdev-disk0'
-chk "hurd and rump libs are ~virtio builds" sh -c '[ -z "$(dpkg-query -W -f "\${Package} \${Version}\n" hurd hurd-libs0.3 librump0 librumpdev-disk0 librumpdev-pci0 2>/dev/null | grep -v "~virtio")" ]' ;;
+chk "virtio packages on hold"   sh -c 'apt-mark showhold | grep -qx hurd && apt-mark showhold | grep -qx librumpdev-disk0'
+chk "hurd and rump libs are the virtio builds" sh -c '[ -z "$(dpkg-query -W -f "\${Package} \${Version}\n" hurd hurd-libs0.3 librump0 librumpdev-disk0 librumpdev-pci0 2>/dev/null | grep -v "~virtio")" ]' ;;
 esac
 chk "hostname is hurdtest"            test "$(hostname)" = hurdtest
 chk "static address in interfaces"    grep -q "address 10.0.2.15" /etc/network/interfaces

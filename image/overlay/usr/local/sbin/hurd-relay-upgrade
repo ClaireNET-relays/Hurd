@@ -13,11 +13,11 @@
 #    and the other packages the image was built around are marked manual, so
 #    autoremove never touches them.
 #  - keeps existing config files (--force-confold), then cleans the apt cache.
-#  - packages on hold are never upgraded. Images built with the ~virtio
+#  - packages on hold are never upgraded. Images built with the virtio
 #    packages hold hurd, hurd-libs0.3 and the rump libraries, since Debian's
 #    versions can't boot from virtio-scsi/virtio-blk or behind a PCI bridge.
 #    Each run logs a held package Debian has a newer version of; install a
-#    newer ~virtio build of it by hand.
+#    newer virtio build of it by hand.
 #  - afterwards, by what changed:
 #      kernel / Hurd servers / libc          -> reboot (restarts everything)
 #      tor, or any library                   -> restart tor

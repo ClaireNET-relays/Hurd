@@ -102,8 +102,8 @@ update-rc.d hurd-relay-firstboot defaults
 update-rc.d hurd-relay-rootdisk defaults
 
 step "root disk: wd0 (SATA/IDE), sd0 (virtio-scsi) or ld0 (virtio-blk), chosen at boot"
-# What this image's rumpdisk can drive: the ~virtio hurd packages are
-# versioned ~virtioN; virtio-blk (ld) arrived in ~virtio7.
+# What this image's rumpdisk can drive: the virtio hurd packages are
+# versioned ~virtioN; ~virtio7 and later also drive virtio-blk (ld).
 HURD_VER=$(dpkg-query -W -f '${Version}' hurd)
 VIRTIO_REV=$(echo "$HURD_VER" | sed -n 's/.*~virtio\([0-9][0-9]*\).*/\1/p')
 if [ -z "$VIRTIO_REV" ]; then RUMPDISK="SATA/IDE on PCI bus 0"
@@ -126,7 +126,7 @@ AWK
 fi
 grep -q 'device:${hurd_disk}' /etc/grub.d/10_hurd || { echo "could not patch 10_hurd"; exit 1; }
 # (Re)create the sd0 nodes: Debian's image has old-style ones that point at
-# gnumach's own driver. the ~virtio MAKEDEV routes sd* through rumpdisk.
+# gnumach's own driver. the virtio MAKEDEV routes sd* through rumpdisk.
 (cd /dev && /sbin/MAKEDEV sd0 $(ls -d sd0s* 2>/dev/null)) || { echo "MAKEDEV sd0 failed"; exit 1; }
 case "$RUMPDISK" in *virtio-blk*)
 	(cd /dev && /sbin/MAKEDEV ld0 ld0s1 ld0s2) || { echo "MAKEDEV ld0 failed"; exit 1; } ;;
@@ -139,7 +139,7 @@ echo "  rcS: $(ls /etc/rcS.d | grep -E 'rootdisk|checkroot' | tr '\n' ' ')"
 echo "  /dev/wd0s2: $(showtrans /dev/wd0s2)"
 echo "  /dev/sd0s2: $(showtrans /dev/sd0s2)"
 [ ! -e /dev/ld0s2 ] || echo "  /dev/ld0s2: $(showtrans /dev/ld0s2)"
-# the ~virtio packages replace Debian's hurd and rump libraries under the
+# the virtio packages replace Debian's hurd and rump libraries under the
 # same names. Hold them so the weekly upgrade can't swap Debian's back in
 # (which would lose virtio/bridge support and leave the disk unbootable);
 # hurd-relay-upgrade logs when Debian has a newer version of a held package.
@@ -149,7 +149,7 @@ if [ -n "$VIRTIO_REV" ]; then
 	apt-mark hold $HOLD >/dev/null || { echo "apt-mark hold failed"; exit 1; }
 	echo "  held: $(apt-mark showhold | tr '\n' ' ')"
 fi
-# Our own tor build (+hurdrelayN) carries patches/tor/ (e.g. the accept()
+# Our own tor build (+hurdrelayN) carries tor-patches/ (e.g. the accept()
 # ENOTCONN fix), which Debian's next upload won't have. Hold it too, so the
 # weekly upgrade only logs Debian's newer version instead of installing it.
 TORHOLD=$(dpkg-query -W -f '${Package} ${Version}\n' tor tor-geoipdb 2>/dev/null | awk '$2 ~ /hurdrelay/ {print $1}')
