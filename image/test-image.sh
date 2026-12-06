@@ -30,6 +30,7 @@
 # Ends with a RESULT line and exits non-zero if any check failed. Leaves the VM
 # running for inspection; stop it with: ssh in and "sudo halt", then
 # echo quit | nc -q1 -U work/test-monitor.sock (a bare quit is a power cut).
+# The next run stops it first.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$HERE/work
@@ -38,6 +39,11 @@ CONF=${2:-}
 SSH_PORT=${SSH_PORT:-2224}
 MON=$WORK/test-monitor.sock
 mkdir -p "$WORK"
+# Stop the VM a previous run left running: it holds SSH_PORT and this run
+# rewrites its disk image.
+if [ -S "$MON" ] && echo quit | nc -q1 -U "$MON" >/dev/null 2>&1; then
+	echo "stopped the previous test VM"; sleep 2
+fi
 
 IMG=$WORK/test.img
 TOR_DATA=${TOR_DATA:-}
