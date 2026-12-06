@@ -179,46 +179,28 @@ Within a few hours the relay appears on
 
 ## virtio-net (experimental)
 
-**Experimental and smoke-tested only.** NetBSD's `vioif` driver in
-`/hurd/rumpnet` attached to a legacy (1af4:1000, i440FX) and a modern
-(1af4:1041, q35 behind a PCIe root port) virtio-net NIC under QEMU/KVM. With
-pfinet on it, ping and a 20 MB download (checksum matching) worked on both:
-about 3.2 MB/s legacy, 1.5 MB/s modern. Nothing more has been tested: not
-the image's boot-time setup, DHCP, long uptimes, SMP or a real VPS. rumpnet
-uses about 250 MB of RAM.
+Only if your VPS has no e1000 and offers only virtio-net. This is untested
+on real VPSes, so keep the web console at hand.
 
-1. Build rumpkernel and hurd with the vioif patches
-   ([`patches/rumpkernel/0006`](patches/rumpkernel/),
-   [`patches/hurd/0003`](patches/hurd/)):
+1. In steps 3 and 4, build with `VIOIF=1`. This adds
+   [`patches/rumpkernel/0006`](patches/rumpkernel/) and
+   [`patches/hurd/0003`](patches/hurd/) (NetBSD's `vioif` driver in
+   `/hurd/rumpnet`):
    ```sh
-   VIOIF=1 sh build/build-rumpkernel.sh   # RUMP9-OK, ~/hurd-build/debs/vioif1/
-   VIOIF=1 sh build/build-hurd.sh         # HURD11-OK; rumpnet NEEDED librumpdev_virtio_if_vioif.so.0
+   VIOIF=1 sh build/build-rumpkernel.sh   # ends with RUMP9-OK
+   VIOIF=1 sh build/build-hurd.sh         # ends with HURD11-OK
    ```
-2. For an image, take the ten packages of step 6 from
-   `~/hurd-build/debs/vioif1/` instead (versions `~virtio9+vioif1` and
-   `~virtio11+vioif1`). The build prints
-   `rumpnet: e1000 (wm), virtio-net (vioif, experimental)`. Try it with
+   The packages are in `~/hurd-build/debs/vioif1/`, with versions
+   `~virtio9+vioif1` and `~virtio11+vioif1`.
+2. In step 6, copy the ten packages from `~/hurd-build/debs/vioif1/` instead.
+   `build-image.sh` then prints
+   `rumpnet: e1000 (wm), virtio-net (vioif, experimental)`.
+3. In step 7, also run
    `TEST_NIC=virtio-net ./test-image.sh out/hurd-relay-amd64-*.img.xz`.
-3. On the VPS, `preflight.sh` lists the NIC as "needs" and
-   "network under Hurd: vioif0", and `install-image.sh` refuses an image
-   without the driver. At boot, `hurd-relay-nic` points `/dev/eth0` at
-   rumpnet's `vioif0` (log: `/var/log/hurd-relay-nic.log`). This is
-   untested; keep the web console at hand.
-
-By hand, as root on a running system with these packages:
-
-```sh
-settrans -fgapc /dev/rumpnet /hurd/rumpnet
-settrans -fgapc /dev/vioif0 /hurd/devnode -M /dev/rumpnet vioif0
-# a second pfinet, to try it without touching the main network:
-settrans -fgapc /tmp/sock2 /hurd/pfinet -i /dev/vioif0 -a ADDRESS -g GATEWAY -m NETMASK
-remap /servers/socket/2 /tmp/sock2 -- ping -c 4 GATEWAY
-# make it the main interface (what hurd-relay-nic does), then reboot:
-settrans -fgp /dev/eth0 /hurd/devnode -M /dev/rumpnet vioif0
-```
-
-`-c` creates the node if it doesn't exist. To go back to netdde:
-`settrans -fgp /dev/eth0 /hurd/devnode -M /dev/net eth0`.
+4. In step 8, `preflight.sh` shows the NIC as "needs" and
+   `network under Hurd: vioif0`. `install-image.sh` refuses an image without
+   the driver. At boot, `hurd-relay-nic` points `/dev/eth0` at `vioif0`
+   (log: `/var/log/hurd-relay-nic.log`).
 
 ## Limitations
 
