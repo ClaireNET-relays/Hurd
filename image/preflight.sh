@@ -6,7 +6,7 @@
 #
 # Checks: BIOS (not UEFI), target disk on SATA/AHCI or IDE (virtio-scsi,
 # virtio-blk or a disk behind a PCI bridge only with the virtio packages),
-# e1000 NIC (not virtio), disk >= 4 GB, RAM, and the tools install-image.sh
+# e1000 NIC (virtio-net is experimental), disk >= 4 GB, RAM, and the tools install-image.sh
 # needs on the rescue side. Exits 1 if any check FAILs. Changes nothing on the VPS.
 #
 # --config FILE: if FILE doesn't exist, create it from hurd-relay.conf.example
@@ -38,9 +38,11 @@ echo "preflight: $TARGET, disk $DISK"
 echo "$out" | sed -n 's/^CHECK \([A-Z]*\) \(.*\)/  \1\t\2/p' | sed 's/^  OK\t/  ok    /; s/^  WARN\t/  WARN  /; s/^  FAIL\t/  FAIL  /; s/^  NEED\t/  needs /'
 ROOTDISK=$(echo "$out" | sed -n 's/^ROOTDISK //p' | head -1)
 [ -z "$ROOTDISK" ] || echo "  root disk under Hurd: $ROOTDISK"
+NIC=$(echo "$out" | sed -n 's/^NIC //p' | head -1)
+[ -z "$NIC" ] || echo "  network under Hurd: $NIC via rumpnet (experimental)"
 if echo "$out" | grep -q '^CHECK NEED'; then
 	echo "  'needs': only images built with the virtio packages support this"
-	echo "  (rumpdisk line in the image's /etc/hurd-relay-release; install-image.sh checks it)."
+	echo "  (rumpdisk/rumpnet lines in the image's /etc/hurd-relay-release; install-image.sh checks them)."
 fi
 NETLINES=$(echo "$out" | sed -n 's/^CONF //p')
 

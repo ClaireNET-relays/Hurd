@@ -6,6 +6,9 @@
 # vm-hurd-build.sh there and copies the .debs back to $WORK/debs/virtio11.
 #
 # Settings: WORK (default ~/hurd-build), HURD_GIT.
+# VIOIF=1 builds against the VIOIF=1 rumpkernel and also applies
+# patches/hurd/0003 (rumpnet links virtio-net, experimental): version
+# 1:0.9.git20261028-5~virtio11+vioif1, .debs in $WORK/debs/vioif1.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOP=$(dirname "$HERE")
@@ -16,26 +19,33 @@ HURD_BASE=dee55e8f4
 BVM="sh $HERE/build-vm.sh"
 SRC=$WORK/hurd-src
 RUMPDEBS=$WORK/debs/virtio9
-OUT=$WORK/debs/virtio11
+OUT=$WORK/debs/virtio11 BR=virtio11 RV=virtio9
+[ "${VIOIF:-0}" = 1 ] && RUMPDEBS=$WORK/debs/vioif1 OUT=$WORK/debs/vioif1 BR=virtio11-vioif1 RV=virtio9+vioif1
 
-ls "$RUMPDEBS"/librump*-dev_0~20250111-11~virtio9_hurd-amd64.deb >/dev/null \
+ls "$RUMPDEBS"/librump*-dev_0~20250111-11~${RV}_hurd-amd64.deb >/dev/null \
     || { echo "build the rumpkernel debs first (build-rumpkernel.sh)"; exit 1; }
 if [ ! -d "$SRC/.git" ]; then
     git clone -q "$HURD_GIT" "$SRC"
 fi
 cd "$SRC"
-if ! git rev-parse -q --verify refs/heads/virtio11 >/dev/null; then
-    git checkout -q -b virtio11 "$HURD_BASE"
+if ! git rev-parse -q --verify "refs/heads/$BR" >/dev/null; then
+    git checkout -q -b "$BR" "$HURD_BASE"
     git -c user.name=build -c user.email=build@localhost am -q \
         "$TOP"/patches/hurd/0001-*.patch \
         "$TOP"/patches/hurd/0002-*.patch
+    if [ "$BR" = virtio11-vioif1 ]; then
+        git -c user.name=build -c user.email=build@localhost am -q \
+            "$TOP"/patches/hurd/0003-*.patch
+    fi
+else
+    git checkout -q "$BR"
 fi
 head -1 debian/changelog
 tail -2 debian/patches/series
 
 $BVM start </dev/null
 $BVM ssh 'rm -rf /root/v11; mkdir -p /root/v11' </dev/null
-( cd "$RUMPDEBS" && tar cf - librump*~virtio9_hurd-amd64.deb ) | $BVM ssh 'tar xf - -C /root/v11'
+( cd "$RUMPDEBS" && tar cf - librump*~${RV}_hurd-amd64.deb ) | $BVM ssh 'tar xf - -C /root/v11'
 tar cf - --exclude=.git --transform 's|^\.|hurd|' . | $BVM ssh 'tar xf - -C /root/v11 && ls /root/v11/hurd | head -3'
 $BVM ssh 'sh -s' < "$HERE/vm-hurd-build.sh" > "$WORK/hurd-build11.log" 2>&1 || true
 mkdir -p "$OUT"

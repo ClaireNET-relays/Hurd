@@ -117,12 +117,13 @@ else
 fi
 
 # ---- check the VPS before doing any work ----------------------------------------
-NEEDS_VIRTIO=0
+NEEDS_VIRTIO=0 NEEDS_VIOIF=0
 if [ "$TARGET" != --output ]; then
 	pfrc=0; pf=$("$HERE/preflight.sh" "$TARGET" "$DISK") || pfrc=$?
 	printf '%s\n' "$pf"
 	[ $pfrc = 0 ] || [ "${FORCE:-0}" = 1 ] || die "preflight failed (FORCE=1 to install anyway)"
-	printf '%s\n' "$pf" | grep -q '^  needs ' && NEEDS_VIRTIO=1
+	printf '%s\n' "$pf" | grep '^  needs ' | grep -q 'disk' && NEEDS_VIRTIO=1
+	printf '%s\n' "$pf" | grep -q '^  network under Hurd: vioif0' && NEEDS_VIOIF=1
 	[ -n "${ROOT_DISK:-}" ] || ROOT_DISK=$(printf '%s\n' "$pf" | sed -n 's/^  root disk under Hurd: //p')
 fi
 ROOT_DISK=${ROOT_DISK:-wd0}
@@ -158,6 +159,15 @@ if [ "$NEEDS_VIRTIO" = 1 ]; then
 	case "$rumpdisk" in
 		*"$need"*) ;;
 		*) die "this VPS needs $need support in rumpdisk, which this image lacks (rumpdisk: ${rumpdisk:-unknown}); use an image built with the virtio packages" ;;
+	esac
+fi
+# virtio-net (experimental): the image's rumpnet must have the vioif driver;
+# hurd-relay-nic then points /dev/eth0 at it at boot.
+if [ "$NEEDS_VIOIF" = 1 ]; then
+	rumpnet=$(/sbin/debugfs -R "cat /etc/hurd-relay-release" "$FS" 2>/dev/null | sed -n 's/^rumpnet: //p')
+	case "$rumpnet" in
+		*vioif*) msg "virtio-net NIC: EXPERIMENTAL, smoke-tested only; keep the web console handy in case the network doesn't come up" ;;
+		*) die "this VPS has a virtio-net NIC, and this image's rumpnet has no virtio-net driver (rumpnet: ${rumpnet:-unknown}); use an image built with the vioif packages, or switch the VPS to e1000" ;;
 	esac
 fi
 grub_set() {	# key value: set a variable in the image's GRUB environment block

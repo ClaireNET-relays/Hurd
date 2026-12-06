@@ -12,6 +12,8 @@
 #                                       virtio, 0 for sata (q35's built-in AHCI);
 #                                       sata with 1 adds an AHCI behind a root port
 #   NIC_ROOTPORT=1 ...                  put the e1000 behind its own PCIe root port
+#   TEST_NIC=virtio-net ...             use a virtio-net NIC instead of the e1000
+#                                       (experimental; needs an image whose rumpnet has vioif)
 #                                       (default 0: PCI bus 0)
 #   SERIAL=1 ...                        kernel console on serial (console=com0), logged
 #                                       to work/serial-<TEST_DISK>-rp<ROOTPORT>.log
@@ -58,9 +60,14 @@ case "$TEST_DISK" in
 		-device virtio-blk-pci,drive=d0,bus=$BUS,disable-legacy=on,disable-modern=off"; dflt=ld0 ;;
 	*) echo "TEST_DISK must be sata, virtio-scsi or virtio-blk"; exit 2 ;;
 esac
+case "${TEST_NIC:-e1000}" in
+	e1000) NICDEV=e1000 ;;
+	virtio-net) NICDEV=virtio-net-pci ;;
+	*) echo "TEST_NIC must be e1000 or virtio-net"; exit 2 ;;
+esac
 case "${NIC_ROOTPORT:-0}" in
-	0) NICARGS="-device e1000,netdev=n0" ;;
-	1) NICARGS="-device pcie-root-port,id=rp2,chassis=2 -device e1000,netdev=n0,bus=rp2" ;;
+	0) NICARGS="-device $NICDEV,netdev=n0" ;;
+	1) NICARGS="-device pcie-root-port,id=rp2,chassis=2 -device $NICDEV,netdev=n0,bus=rp2" ;;
 	*) echo "NIC_ROOTPORT must be 0 or 1"; exit 2 ;;
 esac
 SERIALARGS=

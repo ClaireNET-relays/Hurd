@@ -1,0 +1,59 @@
+From 9dc12ef9e193a4dcca2d2916d1a360084187275a Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 6 Dec 2026 12:00:00 +0000
+Subject: [PATCH] rumpnet: link the virtio-net (vioif) driver
+
+Adds debian/patches/rumpnet-vioif.diff (rumpdev_pci_virtio and rumpdev_virtio_if_vioif in rumpnet's RUMPLIBS) and the ~virtio11+vioif1 changelog entry.
+---
+ debian/changelog                  |  6 ++++++
+ debian/patches/rumpnet-vioif.diff | 14 ++++++++++++++
+ debian/patches/series             |  1 +
+ 3 files changed, 21 insertions(+)
+ create mode 100644 debian/patches/rumpnet-vioif.diff
+
+diff --git a/debian/changelog b/debian/changelog
+index a3022ec0d..fc458cc52 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,9 @@
++hurd (1:0.9.git20261028-5~virtio11+vioif1) UNRELEASED; urgency=medium
++
++  * patches/rumpnet-vioif.diff: rumpnet: link the virtio-net (vioif) driver.
++
++ -- Ali Raheem <ClaireNET@shoryuken.me>  Sun, 06 Dec 2026 12:00:00 +0000
++
+ hurd (1:0.9.git20261028-5~virtio11) UNRELEASED; urgency=medium
+ 
+   * patches/git-virtio-scsi: rumpdisk: Add support for virtio-scsi disks.
+diff --git a/debian/patches/rumpnet-vioif.diff b/debian/patches/rumpnet-vioif.diff
+new file mode 100644
+index 000000000..778bc3275
+--- /dev/null
++++ b/debian/patches/rumpnet-vioif.diff
+@@ -0,0 +1,14 @@
++Description: rumpnet: link the virtio-net (vioif) driver
++Forwarded: no
++---
++--- a/rumpnet/Makefile
+++++ b/rumpnet/Makefile
++@@ -15,7 +15,7 @@
++ #   along with this program; if not, write to the Free Software
++ #   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++ 
++-RUMPLIBS=rump rumpuser rumpdev rumpdev_miiphy rumpdev_pci rumpvfs rumpdev_pci_if_wm rumpnet rumpnet_net rumpnet_netinet rumpnet_local rumpdev_bpf
+++RUMPLIBS=rump rumpuser rumpdev rumpdev_miiphy rumpdev_pci rumpvfs rumpdev_pci_if_wm rumpdev_pci_virtio rumpdev_virtio_if_vioif rumpnet rumpnet_net rumpnet_netinet rumpnet_local rumpdev_bpf
++ # If we have a configured tree, include the configuration so that we
++ # can conditionally build translators.
++ ifneq (,$(wildcard ../config.make))
+diff --git a/debian/patches/series b/debian/patches/series
+index 65bceada5..9b2508d22 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -31,3 +31,4 @@ git-virtio-blk
+ git-makedev-sd-ld
+ pfinet-route-cache.diff
+ pfinet-accept-econnaborted.patch
++rumpnet-vioif.diff
+-- 
+2.39.5
+

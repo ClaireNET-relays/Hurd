@@ -1,0 +1,104 @@
+From d878eb217ada6814c9e9a141f2d872b0ed4a224e Mon Sep 17 00:00:00 2001
+From: Ali Raheem <ClaireNET@shoryuken.me>
+Date: Sun, 6 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Build and ship the virtio-net (vioif) rump driver
+
+patches/vioif-rump.diff builds librumpdev_virtio_if_vioif (it attaches its ioconf from its module command, like vioscsi); ship it in librumpdev-if0, -if0-udeb and -if-dev. Local version 0~20250111-11~virtio9+vioif1.
+---
+ debian/changelog                   |  7 +++++++
+ debian/librumpdev-if-dev.install   |  3 +++
+ debian/librumpdev-if0-udeb.install |  1 +
+ debian/librumpdev-if0.install      |  1 +
+ debian/patches/series              |  1 +
+ debian/patches/vioif-rump.diff     | 26 ++++++++++++++++++++++++++
+ 6 files changed, 39 insertions(+)
+ create mode 100644 debian/patches/vioif-rump.diff
+
+diff --git a/debian/changelog b/debian/changelog
+index 6897ac9b7..7ca6e4bcd 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,10 @@
++rumpkernel (0~20250111-11~virtio9+vioif1) UNRELEASED; urgency=medium
++
++  * patches/vioif-rump.diff: Build the virtio-net (vioif) driver.
++  * Ship librumpdev_virtio_if_vioif.
++
++ -- Ali Raheem <ClaireNET@shoryuken.me>  Sun, 06 Dec 2026 12:00:00 +0000
++
+ rumpkernel (0~20250111-11~virtio9) UNRELEASED; urgency=medium
+ 
+   * patches/no-virtio-rump.diff: Only keep virtio-net and virtio-rng
+diff --git a/debian/librumpdev-if-dev.install b/debian/librumpdev-if-dev.install
+index f9264dc4f..ee399e999 100644
+--- a/debian/librumpdev-if-dev.install
++++ b/debian/librumpdev-if-dev.install
+@@ -4,3 +4,6 @@ usr/lib/librumpdev_miiphy*.a
+ usr/lib/librumpdev_miiphy*.so
+ usr/lib/librumpdev_bpf*.a
+ usr/lib/librumpdev_bpf*.so
++usr/lib/librumpdev_virtio_if_vioif.a
++usr/lib/librumpdev_virtio_if_vioif_pic.a
++usr/lib/librumpdev_virtio_if_vioif.so
+diff --git a/debian/librumpdev-if0-udeb.install b/debian/librumpdev-if0-udeb.install
+index abf6c932e..227836bc2 100644
+--- a/debian/librumpdev-if0-udeb.install
++++ b/debian/librumpdev-if0-udeb.install
+@@ -1,3 +1,4 @@
+ usr/lib/librumpdev_pci_if_*.so.*
+ usr/lib/librumpdev_miiphy*.so.*
+ usr/lib/librumpdev_bpf*.so.*
++usr/lib/librumpdev_virtio_if_*.so.*
+diff --git a/debian/librumpdev-if0.install b/debian/librumpdev-if0.install
+index abf6c932e..227836bc2 100644
+--- a/debian/librumpdev-if0.install
++++ b/debian/librumpdev-if0.install
+@@ -1,3 +1,4 @@
+ usr/lib/librumpdev_pci_if_*.so.*
+ usr/lib/librumpdev_miiphy*.so.*
+ usr/lib/librumpdev_bpf*.so.*
++usr/lib/librumpdev_virtio_if_*.so.*
+diff --git a/debian/patches/series b/debian/patches/series
+index cbc721b92..8f03e88e7 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -36,3 +36,4 @@ nvme-ld.diff
+ virtio-rump.diff
+ rump-ppb.diff
+ rump-driver-modules.diff
++vioif-rump.diff
+diff --git a/debian/patches/vioif-rump.diff b/debian/patches/vioif-rump.diff
+new file mode 100644
+index 000000000..4b1093481
+--- /dev/null
++++ b/debian/patches/vioif-rump.diff
+@@ -0,0 +1,26 @@
++--- a/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp
+++++ b/buildrump.sh/src/sys/rump/dev/Makefile.rumpdevcomp
++@@ -12,9 +12,9 @@ RUMPPCIDEVS=	pci pci_if_iwn pci_if_pcn p
++ RUMPPCIDEVS+=	pci_ahcisata
++ RUMPPCIDEVS+=	pci_piixide
++ RUMPPCIDEVS+=	pci_usbhc
++-RUMPPCIDEVS+=	pci_virtio virtio_ld virtio_vioscsi
++-#Fix virtio-net and virtio-rng later
++-#RUMPPCIDEVS+=	virtio_if_vioif virtio_viornd
+++RUMPPCIDEVS+=	pci_virtio virtio_ld virtio_vioscsi virtio_if_vioif
+++#Fix virtio-rng later
+++#RUMPPCIDEVS+=	virtio_viornd
++ RUMPPCIDEVS+=	audio_ac97 pci_auich pci_eap pci_hdaudio hdaudio_hdafg
++ # Not really a PCI device, but ....
++ RUMPPCIDEVS+=	miiphy
++--- a/buildrump.sh/src/sys/rump/dev/lib/libvirtio_if_vioif/Makefile
+++++ b/buildrump.sh/src/sys/rump/dev/lib/libvirtio_if_vioif/Makefile
++@@ -9,7 +9,7 @@ LIB=	rumpdev_virtio_if_vioif
++ COMMENT=VirtIO network interface driver
++ 
++ IOCONF=	VIRTIO_IF_VIOIF.ioconf
++-RUMP_COMPONENT=ioconf
+++# if_vioif.c attaches its ioconf from its module command.
++ 
++ SRCS+=	if_vioif.c
++ 
+-- 
+2.39.5
+
