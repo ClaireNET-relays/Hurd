@@ -192,7 +192,19 @@ on real VPSes, so keep the web console at hand.
    ```
    The packages are in `~/hurd-build/debs/vioif1/`, with versions
    `~virtio9+vioif1` and `~virtio11+vioif1`.
-2. In step 6, copy the ten packages from `~/hurd-build/debs/vioif1/` instead.
+2. In step 6, use the eight hurd and rumpkernel packages from
+   `~/hurd-build/debs/vioif1/` instead, and remove any `~virtio11` or
+   `~virtio9` ones already in `out/debs/` (every package there is installed):
+   ```sh
+   rm -f out/debs/hurd*_hurd-amd64.deb out/debs/librump*_hurd-amd64.deb
+   V=~/hurd-build/debs/vioif1
+   cp $V/hurd_*_hurd-amd64.deb $V/hurd-libs0.3_*_hurd-amd64.deb out/debs/
+   for p in librump0 librumpdev-disk0 librumpdev-if0 librumpdev-pci0 librumpdev-usb0 librumpnet0; do
+     cp $V/${p}_0~20250111-11~virtio9+vioif1_hurd-amd64.deb out/debs/
+   done
+   ls out/debs      # 10 files: these 8 and the 2 Tor packages
+   DEBS=out/debs ./build-image.sh
+   ```
    `build-image.sh` then prints
    `rumpnet: e1000 (wm), virtio-net (vioif, experimental)`.
 3. In step 7, also run
