@@ -118,7 +118,7 @@ cp ~/hurd-build/debs/virtio11/hurd_*~virtio11_hurd-amd64.deb \
 for p in librump0 librumpdev-disk0 librumpdev-if0 librumpdev-pci0 librumpdev-usb0 librumpnet0; do
   cp ~/hurd-build/debs/virtio9/${p}_0~20250111-11~virtio9_hurd-amd64.deb out/debs/
 done
-ls out/debs      # 10 files
+ls out/debs      # 10 .debs, plus Tor's SHA256SUMS
 DEBS=out/debs ./build-image.sh
 ```
 
@@ -202,7 +202,7 @@ on real VPSes, so keep the web console at hand.
    for p in librump0 librumpdev-disk0 librumpdev-if0 librumpdev-pci0 librumpdev-usb0 librumpnet0; do
      cp $V/${p}_0~20250111-11~virtio9+vioif1_hurd-amd64.deb out/debs/
    done
-   ls out/debs      # 10 files: these 8 and the 2 Tor packages
+   ls out/debs      # these 8, the 2 Tor .debs and SHA256SUMS
    DEBS=out/debs ./build-image.sh
    ```
    `build-image.sh` then prints
