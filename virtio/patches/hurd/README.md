@@ -1,5 +1,7 @@
 # rumpdisk virtio-scsi patch
 
+> **Superseded** by [`../../upstream-patches/`](../../upstream-patches/) and [`../../BUILDING.md`](../../BUILDING.md), which build the current `~virtio11` packages. This page describes the earlier interim patches (`~virtio3` to `~virtio8`).
+
 `rumpdisk-virtio.patch` is a quilt patch for Debian's `hurd` 0.9.git20261028-4
 (checked: applies cleanly on top of the existing debian/patches series).
 

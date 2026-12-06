@@ -27,7 +27,8 @@ adds an OS that the Tor network barely has.
    `accept()`. For the virtio disk drivers and the pfinet fixes too, put the
    `hurd`, `hurd-libs0.3` and rump runtime `.deb`s from the
    [latest release](https://github.com/ClaireNET-relays/Hurd/releases/latest)
-   in `out/debs` before building. Details:
+   in `out/debs` before building, or build those packages from source with
+   [`virtio/BUILDING.md`](../virtio/BUILDING.md). Details:
    [Building the image](hurd-relay-image/README.md#building-the-image).
 
    **On Windows**, build in WSL2 (Debian or Ubuntu) with nested

@@ -1,5 +1,7 @@
 # rumpkernel: virtio-scsi / virtio-blk support
 
+> **Superseded** by [`../../upstream-patches/`](../../upstream-patches/) and [`../../BUILDING.md`](../../BUILDING.md), which build the current `~virtio11` packages. This page describes the earlier interim patches (`~virtio3` to `~virtio8`).
+
 Against Debian's rumpkernel packaging, salsa hurd-team/rumpkernel `master`
 (tag debian/0_20250111-10).
 

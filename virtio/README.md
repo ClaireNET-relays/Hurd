@@ -7,11 +7,14 @@ kernel that Hurd's `rumpdisk` runs.
 | Path | What it is |
 |---|---|
 | [`upstream-patches/`](upstream-patches/) | The upstream-ready series: Debian `rumpkernel` packaging, Debian `hurd` packaging, and GNU Hurd (with cover letter). Start here |
-| [`patches/`](patches/) | The earlier working patches to Debian's `rumpkernel` and `hurd` packages, as used for the first `~virtioN` builds |
+| [`BUILDING.md`](BUILDING.md) | How to rebuild the `~virtio11` packages and a relay image from source, step by step |
+| [`build/`](build/) | The build and test-image scripts used for the releases, and the local `~virtio11` packaging patch |
+| [`patches/`](patches/) | Superseded. The earlier working patches to Debian's `rumpkernel` and `hurd` packages, as used for the first `~virtioN` builds |
 | [`results/`](results/) | Test results: the first working virtio-scsi boot (virtio5) and the full virtio-scsi/virtio-blk/AHCI matrix (virtio10) |
 | [`build-machine/`](build-machine/) | Scripts for a KVM-backed Hurd build VM (WSL2 or native Linux) |
 
-Build order: `rumpkernel` first (install its `.deb`s), then `hurd`.
+Build order: `rumpkernel` first (install its `.deb`s), then `hurd`. See
+[BUILDING.md](BUILDING.md) for the exact commands.
 
 ## Status
 
