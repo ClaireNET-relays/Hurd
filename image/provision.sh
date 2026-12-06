@@ -100,6 +100,16 @@ chmod 755 /usr/local/sbin/hurd-relay-*
 logrotate -d /etc/logrotate.conf >/dev/null 2>&1 || { echo "logrotate config check failed"; exit 1; }
 update-rc.d hurd-relay-firstboot defaults
 update-rc.d hurd-relay-rootdisk defaults
+update-rc.d hurd-relay-nic defaults
+# virtio-net (experimental): the virtio hurd packages from ~vioif1 on link
+# NetBSD's vioif driver into rumpnet; hurd-relay-nic then points /dev/eth0 at
+# it at boot when the VPS has a virtio-net NIC.
+if grep -q librumpdev_virtio_if_vioif /hurd/rumpnet 2>/dev/null; then
+	RUMPNET="e1000 (wm), virtio-net (vioif, experimental)"
+else
+	RUMPNET="no virtio-net"
+fi
+echo "  rumpnet: $RUMPNET"
 
 step "root disk: wd0 (SATA/IDE), sd0 (virtio-scsi) or ld0 (virtio-blk), chosen at boot"
 # What this image's rumpdisk can drive: the virtio hurd packages are
@@ -186,6 +196,7 @@ base: ${BASE_IMAGE:-unknown}
 tor: $(dpkg-query -W -f '${Version}' tor)
 hurd: $(dpkg-query -W -f '${Version}' hurd)
 rumpdisk: $RUMPDISK
+rumpnet: $RUMPNET
 EOF
 
 step "scrub per-machine state"

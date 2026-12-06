@@ -25,7 +25,8 @@ of free disk. The rumpkernel, hurd and Tor builds take a few hours in total.
 **To run the relay:** a KVM VPS with
 
 - legacy BIOS (not UEFI);
-- an **Intel e1000** network card (there is no virtio-net driver);
+- an **Intel e1000** network card (virtio-net is
+  [experimental](#virtio-net-experimental));
 - a SATA, IDE, virtio-scsi or virtio-blk disk of 4 GB or more;
 - 1 vCPU (the kernel is uniprocessor) and 1 GB of RAM, or 2–4 GB for a busy relay;
 - a Linux rescue system you can SSH into, and a web console.
@@ -176,11 +177,54 @@ sudo hurd-relay-audit <public-ip>       # listening TCP ports: expect 22 and 900
 Within a few hours the relay appears on
 [Relay Search](https://metrics.torproject.org/rs.html) with the platform "on GNU".
 
+## virtio-net (experimental)
+
+**Experimental and smoke-tested only.** NetBSD's `vioif` driver in
+`/hurd/rumpnet` attached to a legacy (1af4:1000, i440FX) and a modern
+(1af4:1041, q35 behind a PCIe root port) virtio-net NIC under QEMU/KVM. With
+pfinet on it, ping and a 20 MB download (checksum matching) worked on both:
+about 3.2 MB/s legacy, 1.5 MB/s modern. Nothing more has been tested: not
+the image's boot-time setup, DHCP, long uptimes, SMP or a real VPS. rumpnet
+uses about 250 MB of RAM.
+
+1. Build rumpkernel and hurd with the vioif patches
+   ([`patches/rumpkernel/0006`](patches/rumpkernel/),
+   [`patches/hurd/0003`](patches/hurd/)):
+   ```sh
+   VIOIF=1 sh build/build-rumpkernel.sh   # RUMP9-OK, ~/hurd-build/debs/vioif1/
+   VIOIF=1 sh build/build-hurd.sh         # HURD11-OK; rumpnet NEEDED librumpdev_virtio_if_vioif.so.0
+   ```
+2. For an image, take the ten packages of step 6 from
+   `~/hurd-build/debs/vioif1/` instead (versions `~virtio9+vioif1` and
+   `~virtio11+vioif1`). The build prints
+   `rumpnet: e1000 (wm), virtio-net (vioif, experimental)`. Try it with
+   `TEST_NIC=virtio-net ./test-image.sh out/hurd-relay-amd64-*.img.xz`.
+3. On the VPS, `preflight.sh` lists the NIC as "needs" and
+   "network under Hurd: vioif0", and `install-image.sh` refuses an image
+   without the driver. At boot, `hurd-relay-nic` points `/dev/eth0` at
+   rumpnet's `vioif0` (log: `/var/log/hurd-relay-nic.log`). This is
+   untested; keep the web console at hand.
+
+By hand, as root on a running system with these packages:
+
+```sh
+settrans -fgapc /dev/rumpnet /hurd/rumpnet
+settrans -fgapc /dev/vioif0 /hurd/devnode -M /dev/rumpnet vioif0
+# a second pfinet, to try it without touching the main network:
+settrans -fgapc /tmp/sock2 /hurd/pfinet -i /dev/vioif0 -a ADDRESS -g GATEWAY -m NETMASK
+remap /servers/socket/2 /tmp/sock2 -- ping -c 4 GATEWAY
+# make it the main interface (what hurd-relay-nic does), then reboot:
+settrans -fgp /dev/eth0 /hurd/devnode -M /dev/rumpnet vioif0
+```
+
+`-c` creates the node if it doesn't exist. To go back to netdde:
+`settrans -fgp /dev/eth0 /hurd/devnode -M /dev/net eth0`.
+
 ## Limitations
 
 - Legacy BIOS only.
 - One vCPU.
-- e1000 network card only.
+- e1000 network card; virtio-net is [experimental](#virtio-net-experimental).
 - No packet filter on Hurd: set default-deny at your provider's firewall,
   allowing TCP 22 and your ORPort in.
 - IPv4 only.

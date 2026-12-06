@@ -5,7 +5,7 @@
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 cd /root/v11
-apt-get install -y -q --allow-downgrades $(ls /root/v11/librump*~virtio9_*.deb) > /root/v11/rump-install.log 2>&1 \
+apt-get install -y -q --allow-downgrades $(ls /root/v11/librump*~virtio9*_hurd-amd64.deb) > /root/v11/rump-install.log 2>&1 \
     || { tail -30 /root/v11/rump-install.log; exit 1; }
 dpkg -l 'librump*' hurd | awk '/^ii/ {print $2, $3}'
 df -h / | tail -1
@@ -31,5 +31,7 @@ echo "--- inet_accept disassembly (deb build): ECONNABORTED=103 (0x67) checks"
 objdump -d --no-show-raw-insn build-deb/pfinet/af_inet.o | awk '/<inet_accept>:/,/^$/' > /root/v11/inet_accept.dis
 grep -cE '0x67|\$0xffffff99' /root/v11/inet_accept.dis
 grep -nE '0xffffff99|\$0x7,|cmpb? +\$0x7' /root/v11/inet_accept.dis | head
+echo "--- rumpnet libraries (virtio/vioif with VIOIF=1)"
+objdump -p build-deb/rumpnet/rumpnet | grep NEEDED | grep -E "virtio|vioif" || echo "  none"
 echo HURD-BUILD-OK
 ls -1 /root/v11/*.deb

@@ -64,7 +64,10 @@ for d in /sys/bus/pci/devices/*; do
 	found=1; id=$(ids "$d"); drv=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)
 	case "$id" in
 		8086:100e) say OK "NIC: Intel 82540EM e1000 ($id, driver $drv)" ;;
-		1af4:*) say FAIL "NIC: virtio ($id, driver $drv); Hurd has no driver, ask for e1000" ;;
+		1af4:1000|1af4:1041)
+			say NEED "NIC: virtio-net ($id, driver $drv); EXPERIMENTAL, smoke-tested only: rumpnet's vioif0 becomes /dev/eth0 (e1000 is the tested NIC)"
+			echo "NIC vioif0" ;;
+		1af4:*) say FAIL "NIC: virtio ($id, driver $drv); not a virtio-net device Hurd knows, ask for e1000" ;;
 		8086:*) say WARN "NIC: Intel $id (driver ${drv:-?}); not the tested 82540EM, may or may not work" ;;
 		*) say WARN "NIC: $id (driver ${drv:-?}); untested with Hurd" ;;
 	esac
