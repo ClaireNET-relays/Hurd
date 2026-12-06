@@ -90,7 +90,7 @@ update-rc.d tor disable >/dev/null 2>&1
 
 step "overlay"
 cp -a /tmp/overlay/. /
-chown -R root:root /usr/local/sbin /etc/init.d/hurd-relay-firstboot /etc/init.d/hurd-relay-rootdisk \
+chown -R root:root /usr/local/sbin /etc/init.d/hurd-relay-firstboot /etc/init.d/hurd-relay-rootdisk /etc/init.d/hurd-relay-nic \
 	/etc/grub.d/01_hurd_relay /etc/grub.d/41_hurd_relay \
 	/etc/ssh/sshd_config.d/10-hurd-relay.conf /etc/cron.d/hurd-relay-ntpdate \
 	/etc/cron.d/hurd-relay-watchdog /etc/logrotate.d/hurd-relay /hurd-relay.conf.example
