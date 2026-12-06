@@ -55,6 +55,8 @@ if grep -q HURD-BUILD-OK "$WORK/hurd-build11.log"; then
 else
     echo HURD11-FAILED
     grep -nE "error:|Error [0-9]|undefined reference|dpkg-buildpackage: error" "$WORK/hurd-build11.log" | head -40
+    echo "--- last lines of $WORK/hurd-build11.log"
+    tail -15 "$WORK/hurd-build11.log"
     exit 1
 fi
 sed -n '1,20p' "$WORK/hurd-build11.log"

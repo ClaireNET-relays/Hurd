@@ -27,10 +27,12 @@ date
 echo "--- patched objects check"
 for d in build-deb build-udeb build-prof; do nm -S $d/pfinet/route.o | grep -w rt_hash_table | sed "s|^|$d/pfinet/route.o: |"; done
 nm -S build-deb/pfinet/pfinet | grep -w rt_hash_table | sed "s|^|build-deb/pfinet/pfinet: |"
-echo "--- inet_accept disassembly (deb build): ECONNABORTED=103 (0x67) checks"
+# pfinet returns Hurd errnos: -ECONNABORTED is -0x40000035 = 0xbfffffcb.
+echo "--- inet_accept disassembly (deb build): -ECONNABORTED (0xbfffffcb) and TCP_CLOSE (7) checks"
 objdump -d --no-show-raw-insn build-deb/pfinet/af_inet.o | awk '/<inet_accept>:/,/^$/' > /root/v11/inet_accept.dis
-grep -cE '0x67|\$0xffffff99' /root/v11/inet_accept.dis
-grep -nE '0xffffff99|\$0x7,|cmpb? +\$0x7' /root/v11/inet_accept.dis | head
+grep -nE '\$0xbfffffcb|\$0x7,' /root/v11/inet_accept.dis | head
+grep -q '\$0xbfffffcb' /root/v11/inet_accept.dis \
+    || { echo "inet_accept: no -ECONNABORTED, pfinet accept() fix missing"; exit 1; }
 echo "--- rumpnet libraries (virtio/vioif with VIOIF=1)"
 objdump -p build-deb/rumpnet/rumpnet | grep NEEDED | grep -E "virtio|vioif" || echo "  none"
 echo HURD-BUILD-OK
