@@ -34,9 +34,9 @@ VIOIF="/hurd/devnode -M /dev/rumpnet vioif0"
 grep -q librumpdev_virtio_if_vioif /hurd/rumpnet 2>/dev/null || exit 0
 
 # PCI vendor:device ids of every function, from the PCI arbiter's config files
+# (read with od: test -r is false on these files, even for root)
 virtio=0 e1000=0
 for f in /servers/bus/pci/*/*/*/*/config; do
-	[ -r "$f" ] || continue
 	id=$(od -An -tx2 -N4 "$f" 2>/dev/null | awk '{print $1 ":" $2}')
 	case "$id" in
 		1af4:1000|1af4:1041) virtio=1 ;;
