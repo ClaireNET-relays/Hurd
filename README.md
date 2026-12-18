@@ -179,8 +179,9 @@ Within a few hours the relay appears on
 
 ## virtio-net (experimental)
 
-Only if your VPS has no e1000 and offers only virtio-net. This is untested
-on real VPSes, so keep the web console at hand.
+Use this if your VPS offers only virtio-net. Keep the web console at hand.
+The [Vultr boot notes](image/VULTR.md) describe a separate installation
+with the same drivers. The image's automatic NIC setup is still experimental.
 
 1. In steps 3 and 4, build with `VIOIF=1`. This adds
    [`patches/rumpkernel/0006`](patches/rumpkernel/),
@@ -243,4 +244,4 @@ with the neighbour entry cleared, then check a fresh IPv6 connection.
 - e1000 network card; virtio-net is [experimental](#virtio-net-experimental).
 - No packet filter on Hurd: set default-deny at your provider's firewall,
   allowing TCP 22 and your ORPort in.
-- IPv4 only.
+- The image configures IPv4 only.
