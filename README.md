@@ -183,22 +183,22 @@ Only if your VPS has no e1000 and offers only virtio-net. This is untested
 on real VPSes, so keep the web console at hand.
 
 1. In steps 3 and 4, build with `VIOIF=1`. This adds
-   [`patches/rumpkernel/0006`](patches/rumpkernel/) and
+   [`patches/rumpkernel/0006`](patches/rumpkernel/),
    [`patches/hurd/0003`](patches/hurd/) (NetBSD's `vioif` driver in
-   `/hurd/rumpnet`):
+   `/hurd/rumpnet`) and [`0004`](patches/hurd/) (opt-in IPv6 multicast):
    ```sh
    VIOIF=1 sh build/build-rumpkernel.sh   # ends with RUMP9-OK
    VIOIF=1 sh build/build-hurd.sh         # ends with HURD11-OK
    ```
-   The packages are in `~/hurd-build/debs/vioif1/`, with versions
-   `~virtio9+vioif1` and `~virtio11+vioif1`.
-2. In step 6, use the eight hurd and rumpkernel packages from
-   `~/hurd-build/debs/vioif1/` instead, and remove any `~virtio11` or
+   The rumpkernel packages stay in `~/hurd-build/debs/vioif1/`.
+   The new hurd packages go in `~/hurd-build/debs/vioif2/`.
+2. In step 6, use these eight packages instead, and remove any `~virtio11` or
    `~virtio9` ones already in `out/debs/` (every package there is installed):
    ```sh
    rm -f out/debs/hurd*_hurd-amd64.deb out/debs/librump*_hurd-amd64.deb
    V=~/hurd-build/debs/vioif1
-   cp $V/hurd_*_hurd-amd64.deb $V/hurd-libs0.3_*_hurd-amd64.deb out/debs/
+   H=~/hurd-build/debs/vioif2
+   cp $H/hurd_*_hurd-amd64.deb $H/hurd-libs0.3_*_hurd-amd64.deb out/debs/
    for p in librump0 librumpdev-disk0 librumpdev-if0 librumpdev-pci0 librumpdev-usb0 librumpnet0; do
      cp $V/${p}_0~20250111-11~virtio9+vioif1_hurd-amd64.deb out/debs/
    done
@@ -213,6 +213,28 @@ on real VPSes, so keep the web console at hand.
    `network under Hurd: vioif0`. `install-image.sh` refuses an image without
    the driver. At boot, `hurd-relay-nic` points `/dev/eth0` at `vioif0`
    (log: `/var/log/hurd-relay-nic.log`).
+
+### IPv6 neighbour discovery on vioif0
+
+If IPv6 works only with a static neighbour entry on the peer, check
+whether neighbour solicitations reach pfinet. The rump kernel drives the
+NIC but pfinet owns the addresses. To register the multicast groups for
+one static address, pass the address without a prefix length when starting
+the translator. For example, on a fresh system before attaching the NIC:
+
+```sh
+settrans -c /dev/rumpnet /usr/bin/env RUMPNET_IPV6=2001:db8::15 /hurd/rumpnet
+```
+
+Replace the example address with the one you configure in pfinet.
+On first open, rumpnet asks `vioif0` to receive the all-nodes group and
+the solicited-node groups for that address and the MAC-derived link-local
+address. It logs registration failures and leaves IPv4 available.
+With the variable unset the driver behaves as before.
+
+This does not configure pfinet, routes or Tor. Changing the address
+requires restarting the translator. Test from a peer on the same link
+with the neighbour entry cleared, then check a fresh IPv6 connection.
 
 ## Limitations
 

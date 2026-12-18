@@ -7,8 +7,8 @@
 #
 # Settings: WORK (default ~/hurd-build), HURD_GIT.
 # VIOIF=1 builds against the VIOIF=1 rumpkernel and also applies
-# patches/hurd/0003 (rumpnet links virtio-net, experimental): version
-# 1:0.9.git20261028-5~virtio11+vioif1, .debs in $WORK/debs/vioif1.
+# patches/hurd/0003 and 0004 (vioif and optional IPv6 multicast):
+# 1:0.9.git20261028-5~virtio11+vioif2, .debs in $WORK/debs/vioif2.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOP=$(dirname "$HERE")
@@ -20,7 +20,7 @@ BVM="sh $HERE/build-vm.sh"
 SRC=$WORK/hurd-src
 RUMPDEBS=$WORK/debs/virtio9
 OUT=$WORK/debs/virtio11 BR=virtio11 RV=virtio9
-[ "${VIOIF:-0}" = 1 ] && RUMPDEBS=$WORK/debs/vioif1 OUT=$WORK/debs/vioif1 BR=virtio11-vioif1 RV=virtio9+vioif1
+[ "${VIOIF:-0}" = 1 ] && RUMPDEBS=$WORK/debs/vioif1 OUT=$WORK/debs/vioif2 BR=virtio11-vioif2 RV=virtio9+vioif1
 
 ls "$RUMPDEBS"/librump*-dev_0~20250111-11~${RV}_hurd-amd64.deb >/dev/null \
     || { echo "build the rumpkernel debs first (build-rumpkernel.sh)"; exit 1; }
@@ -33,9 +33,10 @@ if ! git rev-parse -q --verify "refs/heads/$BR" >/dev/null; then
     git -c user.name=build -c user.email=build@localhost am -q \
         "$TOP"/patches/hurd/0001-*.patch \
         "$TOP"/patches/hurd/0002-*.patch
-    if [ "$BR" = virtio11-vioif1 ]; then
+    if [ "$BR" = virtio11-vioif2 ]; then
         git -c user.name=build -c user.email=build@localhost am -q \
-            "$TOP"/patches/hurd/0003-*.patch
+            "$TOP"/patches/hurd/0003-*.patch \
+            "$TOP"/patches/hurd/0004-*.patch
     fi
 else
     git checkout -q "$BR"

@@ -1,0 +1,109 @@
+From 27041ab7fd24ec8859659527f8cdf2d09d21ae3f Mon Sep 17 00:00:00 2001
+From: "rE-Bo0t.bx1" <54429050+r3bo0tbx1@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 04:26:19 +0900
+Subject: [PATCH] rumpnet: register IPv6 multicast groups for pfinet on vioif0
+
+---
+ debian/changelog                       |  7 +++
+ debian/patches/rumpnet-vioif-ipv6.diff | 71 ++++++++++++++++++++++++++
+ debian/patches/series                  |  1 +
+ 3 files changed, 79 insertions(+)
+ create mode 100644 debian/patches/rumpnet-vioif-ipv6.diff
+
+diff --git a/debian/changelog b/debian/changelog
+index fc458cc..975822e 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1 +1,8 @@
++hurd (1:0.9.git20261028-5~virtio11+vioif2) UNRELEASED; urgency=medium
++
++  * patches/rumpnet-vioif-ipv6.diff: let rumpnet register IPv6 multicast
++    groups for a static address on vioif0 when RUMPNET_IPV6 is set.
++
++ -- rE-Bo0t.bx1 <54429050+r3bo0tbx1@users.noreply.github.com>  Thu, 17 Dec 2026 04:26:14 +0900
++
+ hurd (1:0.9.git20261028-5~virtio11+vioif1) UNRELEASED; urgency=medium
+diff --git a/debian/patches/rumpnet-vioif-ipv6.diff b/debian/patches/rumpnet-vioif-ipv6.diff
+new file mode 100644
+index 0000000..7583f88
+--- /dev/null
++++ b/debian/patches/rumpnet-vioif-ipv6.diff
+@@ -0,0 +1,71 @@
++Description: Register IPv6 multicast groups on vioif0 for pfinet
++Author: rE-Bo0t.bx1 <54429050+r3bo0tbx1@users.noreply.github.com>
++Forwarded: no
++---
++--- a/rumpnet/net-rump.c
+++++ b/rumpnet/net-rump.c
++@@ -23,4 +23,5 @@
++ #include <error.h>
++ #include <stdio.h>
+++#include <stdlib.h>
++ #include <stdbool.h>
++ #include <unistd.h>
++@@ -60,4 +61,6 @@
++ #define	SIOCSIFMTU	 _IOW('i', 127, struct ifreq)	/* set ifnet mtu */
++ #define	SIOCGIFMTU	_IOWR('i', 126, struct ifreq)	/* get ifnet mtu */
+++
+++#define RUMP_SIOCADDMULTI _IOW('i', 49, struct ifreq)
++
++ #define IF_NAMESIZE	16
++@@ -483,4 +486,44 @@
++ }
++
+++/* pfinet owns the IPv6 addresses, so the rump kernel cannot infer
+++   which Ethernet multicast groups to receive on its behalf.  */
+++static void
+++join_vioif_ipv6_groups (struct net_data *nd)
+++{
+++  const char *address = getenv ("RUMPNET_IPV6");
+++  struct in6_addr ip;
+++  struct ifreq request = {0};
+++  struct sockaddr *group = (struct sockaddr *) &request.ifr_space;
+++  unsigned char macs[][ETH_ALEN] = {
+++    {0x33, 0x33, 0, 0, 0, 1},   /* All nodes.  */
+++    {0x33, 0x33, 0xff},         /* Static address.  */
+++    {0x33, 0x33, 0xff}          /* MAC-derived link-local address.  */
+++  };
+++
+++  if (!address || strcmp (nd->dev->ifr_name, "vioif0") != 0)
+++    return;
+++  if (inet_pton (AF_INET6, address, &ip) != 1
+++      || IN6_IS_ADDR_UNSPECIFIED (&ip) || IN6_IS_ADDR_MULTICAST (&ip))
+++    {
+++      fprintf (stderr, "rumpnet: expected a unicast address in RUMPNET_IPV6\n");
+++      return;
+++    }
+++
+++  memcpy (macs[1] + 3, ip.s6_addr + 13, 3);
+++  memcpy (macs[2] + 3, nd->hw_address + 3, 3);
+++  strlcpy (request.ifr_name, nd->dev->ifr_name, sizeof (request.ifr_name));
+++  group->sa_family = AF_UNSPEC;
+++  group->sa_len = sizeof (*group);
+++  for (size_t i = 0; i < sizeof (macs) / sizeof (macs[0]); i++)
+++    {
+++      if (i == 2 && memcmp (macs[1], macs[2], ETH_ALEN) == 0)
+++        continue;
+++      memcpy (group->sa_data, macs[i], ETH_ALEN);
+++      if (rump_sys_ioctl (socket_aflink, RUMP_SIOCADDMULTI, &request) < 0)
+++        fprintf (stderr, "rumpnet: IPv6 multicast registration failed on %s\n",
+++                 request.ifr_name);
+++    }
+++}
+++
++ static io_return_t
++ deliver_msg(struct net_rcv_msg *msg, mach_port_t p)
++@@ -581,4 +624,6 @@
++ 	  goto out;
++ 	}
+++
+++      join_vioif_ipv6_groups (nd);
++
++ out:
+diff --git a/debian/patches/series b/debian/patches/series
+index 9b2508d..29225d0 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -34 +34,2 @@ pfinet-accept-econnaborted.patch
+ rumpnet-vioif.diff
++rumpnet-vioif-ipv6.diff
